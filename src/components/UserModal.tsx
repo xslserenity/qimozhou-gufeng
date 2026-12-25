@@ -13,6 +13,8 @@ import { soundEngine } from '../utils/audio';
 interface UserModalProps {
   users: UserProfile[];
   activeUserId: string;
+  deepseekKey: string;
+  onSaveDeepseekKey: (key: string) => void;
   onSwitchUser: (userId: string) => void;
   onCreateUser: (profile: UserProfile) => void;
   onDeleteUser: (userId: string) => void;
@@ -24,6 +26,8 @@ interface UserModalProps {
 export const UserModal: React.FC<UserModalProps> = ({
   users,
   activeUserId,
+  deepseekKey,
+  onSaveDeepseekKey,
   onSwitchUser,
   onCreateUser,
   onDeleteUser,
@@ -32,6 +36,7 @@ export const UserModal: React.FC<UserModalProps> = ({
   onClose,
 }) => {
   const [mode, setMode] = useState<'list' | 'create' | 'backup'>('list');
+  const [aiKeyDraft, setAiKeyDraft] = useState(deepseekKey);
   const [name, setName] = useState('');
   const [sealChar, setSealChar] = useState('');
   const [inkColor, setInkColor] = useState(INK_PALETTE[2].color);
@@ -168,7 +173,7 @@ export const UserModal: React.FC<UserModalProps> = ({
             className={mode === 'backup' ? 'is-active' : ''}
             onClick={() => setMode('backup')}
           >
-            导入/导出
+            备份与设置
           </button>
         </div>
 
@@ -370,6 +375,33 @@ export const UserModal: React.FC<UserModalProps> = ({
                 <Upload size={14} />
                 导入为独立账号并进入
               </button>
+            </div>
+
+            <div className="backup-section">
+              <strong>DeepSeek 纸团 AI 密钥（选填 · 仅存本机）</strong>
+              <p>填了后会由 DeepSeek 实时生成 25 字内短句，不填则使用本地精选热梗库。</p>
+              <div className="paper-ai-form">
+                <input
+                  type="password"
+                  className="manager-name-input"
+                  placeholder="sk-..."
+                  value={aiKeyDraft}
+                  onChange={(e) => setAiKeyDraft(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="ink-chip-btn"
+                  onClick={() => {
+                    onSaveDeepseekKey(aiKeyDraft.trim());
+                    setBackupNotice(
+                      aiKeyDraft.trim() ? '已保存 DeepSeek 密钥（仅存本机）' : '已清除密钥，改用本地热梗库'
+                    );
+                  }}
+                >
+                  <Check size={13} />
+                  保存
+                </button>
+              </div>
             </div>
 
             {backupNotice && <p className="guanpu-result-line">{backupNotice}</p>}

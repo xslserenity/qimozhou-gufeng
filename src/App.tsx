@@ -744,14 +744,11 @@ export function App() {
         </button>
       </nav>
 
-      {/* Unfolding Paper-Ball Letter Modal (with optional private DeepSeek AI) */}
+      {/* Unfolding Paper-Ball Letter Modal */}
       {activeLetter && (
         <PaperLetterModal
           letter={activeLetter}
           isGeneratingAi={isGeneratingAi}
-          hasDeepseekKey={Boolean(data.deepseekKey?.trim())}
-          deepseekKey={data.deepseekKey || ''}
-          onSaveDeepseekKey={handleSaveDeepseekKey}
           onClose={() => setActiveLetter(null)}
           onAnother={(kind) => openPaperBall(kind, false)}
           onOpenBook={() => {
@@ -799,6 +796,8 @@ export function App() {
         <UserModal
           users={registry.users}
           activeUserId={activeUser.id}
+          deepseekKey={data.deepseekKey || ''}
+          onSaveDeepseekKey={handleSaveDeepseekKey}
           onSwitchUser={handleSwitchUser}
           onCreateUser={handleRegisterUser}
           onDeleteUser={handleDeleteUser}

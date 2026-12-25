@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, RefreshCw, Sparkles, KeyRound, Check } from 'lucide-react';
+import { X, RefreshCw, Sparkles } from 'lucide-react';
 
 export interface PaperLetterData {
   id: number;
@@ -12,9 +12,6 @@ export interface PaperLetterData {
 interface PaperLetterModalProps {
   letter: PaperLetterData;
   isGeneratingAi: boolean;
-  hasDeepseekKey: boolean;
-  deepseekKey: string;
-  onSaveDeepseekKey: (key: string) => void;
   onClose: () => void;
   onAnother: (kind: 'wake' | 'soothe') => void;
   onOpenBook: () => void;
@@ -23,17 +20,12 @@ interface PaperLetterModalProps {
 export const PaperLetterModal: React.FC<PaperLetterModalProps> = ({
   letter,
   isGeneratingAi,
-  hasDeepseekKey,
-  deepseekKey,
-  onSaveDeepseekKey,
   onClose,
   onAnother,
   onOpenBook,
 }) => {
   const isWake = letter.kind === 'wake';
   const [stage, setStage] = useState<'ball' | 'unfolding' | 'open'>('ball');
-  const [showKeyBox, setShowKeyBox] = useState(false);
-  const [keyDraft, setKeyDraft] = useState(deepseekKey);
 
   useEffect(() => {
     setStage('ball');
@@ -44,16 +36,6 @@ export const PaperLetterModal: React.FC<PaperLetterModalProps> = ({
       window.clearTimeout(t2);
     };
   }, [letter.id]);
-
-  useEffect(() => {
-    setKeyDraft(deepseekKey);
-  }, [deepseekKey]);
-
-  const handleSaveKey = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSaveDeepseekKey(keyDraft.trim());
-    setShowKeyBox(false);
-  };
 
   return (
     <div className="ink-modal-backdrop" onClick={onClose}>
@@ -118,13 +100,13 @@ export const PaperLetterModal: React.FC<PaperLetterModalProps> = ({
             {letter.fromAi && (
               <span className="paper-ai-badge">
                 <Sparkles size={11} />
-                DeepSeek 现写
+                AI 现写
               </span>
             )}
           </div>
 
           <p className={`brush-handwriting ${isWake ? 'brush-wake' : 'brush-soothe'}`}>
-            {isGeneratingAi ? '正在提笔现写一句狠话/暖话……' : letter.text}
+            {isGeneratingAi ? '研墨落笔中……' : letter.text}
           </p>
 
           <div className="paper-slip-actions">
@@ -135,7 +117,7 @@ export const PaperLetterModal: React.FC<PaperLetterModalProps> = ({
               onClick={() => onAnother(letter.kind)}
             >
               <RefreshCw size={14} className={isGeneratingAi ? 'is-spinning' : ''} />
-              {hasDeepseekKey ? 'AI 再写一团' : '再展一团'}
+              再展一团
             </button>
             <button
               type="button"
@@ -144,38 +126,6 @@ export const PaperLetterModal: React.FC<PaperLetterModalProps> = ({
             >
               这就开卷
             </button>
-          </div>
-
-          {/* Private local DeepSeek API Key toggle */}
-          <div className="paper-ai-config">
-            <button
-              type="button"
-              className="paper-ai-toggle-btn"
-              onClick={() => setShowKeyBox((v) => !v)}
-            >
-              <KeyRound size={12} />
-              <span>
-                {hasDeepseekKey
-                  ? 'DeepSeek AI 已接入（仅存本机 · 点击修改）'
-                  : '接入 DeepSeek API，让 AI 现编纸团短句'}
-              </span>
-            </button>
-
-            {showKeyBox && (
-              <form className="paper-ai-form" onSubmit={handleSaveKey}>
-                <input
-                  type="password"
-                  className="manager-name-input"
-                  placeholder="粘贴你的 DeepSeek API Key (sk-...)"
-                  value={keyDraft}
-                  onChange={(e) => setKeyDraft(e.target.value)}
-                />
-                <button type="submit" className="ink-chip-btn">
-                  <Check size={13} />
-                  保存
-                </button>
-              </form>
-            )}
           </div>
         </div>
       </div>

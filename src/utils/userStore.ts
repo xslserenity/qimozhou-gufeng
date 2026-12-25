@@ -132,7 +132,7 @@ export function saveUserStudyData(userId: string, data: UserStudyData) {
 export function deleteUserAllData(userId: string) {
   try {
     localStorage.removeItem(getUserDataKey(userId));
-    ['pitchpot', 'chuiwan', 'cuju', 'polo', 'guanpu'].forEach((g) => {
+    ['pitchpot', 'chuiwan', 'cuju', 'polo', 'merge'].forEach((g) => {
       localStorage.removeItem(getUserGameKey(userId, g));
     });
   } catch {
@@ -158,7 +158,7 @@ export function exportUserBackup(profile: UserProfile): string {
   const data = loadUserStudyData(profile.id);
   const safeData: UserStudyData = { ...data, deepseekKey: '' }; // Never export secret API keys inside shareable backup codes!
   const games: Record<string, string | null> = {};
-  ['pitchpot', 'chuiwan', 'cuju', 'polo', 'guanpu'].forEach((g) => {
+  ['pitchpot', 'chuiwan', 'cuju', 'polo', 'merge'].forEach((g) => {
     games[g] = localStorage.getItem(getUserGameKey(profile.id, g));
   });
   const payload = { version: 2, profile, data: safeData, games };

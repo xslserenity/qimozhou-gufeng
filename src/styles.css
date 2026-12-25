@@ -327,6 +327,7 @@ button {
   box-shadow: 0 3px 10px rgba(30, 26, 20, 0.14);
   font-size: 11px;
   color: var(--ink);
+  white-space: nowrap;
   transition: transform 0.16s ease, background 0.16s ease;
 }
 
@@ -349,7 +350,7 @@ button {
 
 .pin-wake-2f {
   left: 2%;
-  top: 70%;
+  top: 69%;
 }
 
 .pin-wake-2f i {
@@ -362,7 +363,7 @@ button {
 
 .pin-soothe-2f {
   left: 2%;
-  top: 79.5%;
+  top: 76.2%;
 }
 
 .pin-soothe-2f i {
@@ -370,8 +371,8 @@ button {
 }
 
 .pin-treehole-2f {
-  left: 16%;
-  top: 81%;
+  left: 19%;
+  top: 83.2%;
 }
 
 .pin-treehole-2f i {
@@ -3251,4 +3252,27 @@ button {
   to {
     transform: rotate(360deg);
   }
+}
+
+
+.merge-legend-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.merge-legend-item {
+  font-size: 16px;
+  opacity: 0.3;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.merge-legend-item.is-unlocked {
+  opacity: 1;
+  transform: scale(1.06);
 }

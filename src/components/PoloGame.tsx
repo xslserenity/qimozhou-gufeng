@@ -55,6 +55,10 @@ export const PoloGame: React.FC<{ userId: string }> = ({ userId }) => {
     pAngle: -Math.PI / 2,
     targetX: 210,
     targetY: 318,
+    joyOriginX: 0,
+    joyOriginY: 0,
+    joyCurrX: 0,
+    joyCurrY: 0,
     pointerActive: false,
     pDashCd: 0,
     pSwingCd: 0,
@@ -136,10 +140,10 @@ export const PoloGame: React.FC<{ userId: string }> = ({ userId }) => {
     canvas.style.height = 'auto';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const padX = 24;
+    const padX = 20;
     const padY = 26;
-    const goalHalfW = 54;
-    const ballR = 8.5;
+    const goalHalfW = 68;
+    const ballR = 13.5;
 
     let rafId = 0;
     let lastTs = performance.now();
@@ -176,6 +180,7 @@ export const PoloGame: React.FC<{ userId: string }> = ({ userId }) => {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(angle);
+      ctx.scale(1.42, 1.42);
 
       // Boost golden aura
       if (boosted) {
@@ -299,79 +304,79 @@ export const PoloGame: React.FC<{ userId: string }> = ({ userId }) => {
             }
           }
 
-          // Player steed steering
-          const maxPSpd = s.pBoostLeft > 0 ? 275 : 210;
+          // Thumb-friendly Virtual Joystick steering (finger never covers horse or ball!)
+          const maxPSpd = s.pBoostLeft > 0 ? 310 : 245;
           if (s.pointerActive) {
-            const dx = s.targetX - s.px;
-            const dy = s.targetY - s.py;
-            const dist = Math.hypot(dx, dy);
-            if (dist > 6) {
-              const desiredVx = (dx / dist) * Math.min(maxPSpd, dist * 5.2);
-              const desiredVy = (dy / dist) * Math.min(maxPSpd, dist * 5.2);
-              s.pvx += (desiredVx - s.pvx) * Math.min(1, dt * 10);
-              s.pvy += (desiredVy - s.pvy) * Math.min(1, dt * 10);
+            const jdx = s.joyCurrX - s.joyOriginX;
+            const jdy = s.joyCurrY - s.joyOriginY;
+            const jdist = Math.hypot(jdx, jdy);
+            if (jdist > 6) {
+              const throttle = Math.min(1, jdist / 42);
+              const desiredVx = (jdx / jdist) * maxPSpd * throttle;
+              const desiredVy = (jdy / jdist) * maxPSpd * throttle;
+              s.pvx += (desiredVx - s.pvx) * Math.min(1, dt * 12);
+              s.pvy += (desiredVy - s.pvy) * Math.min(1, dt * 12);
             } else {
-              s.pvx *= Math.pow(0.05, dt);
-              s.pvy *= Math.pow(0.05, dt);
+              s.pvx *= Math.pow(0.06, dt);
+              s.pvy *= Math.pow(0.06, dt);
             }
           } else {
             s.pvx *= Math.pow(0.08, dt);
             s.pvy *= Math.pow(0.08, dt);
           }
 
-          s.px = Math.max(padX + 16, Math.min(W - padX - 16, s.px + s.pvx * dt));
-          s.py = Math.max(padY + 16, Math.min(H - padY - 16, s.py + s.pvy * dt));
+          s.px = Math.max(padX + 24, Math.min(W - padX - 24, s.px + s.pvx * dt));
+          s.py = Math.max(padY + 24, Math.min(H - padY - 24, s.py + s.pvy * dt));
           const pSpd = Math.hypot(s.pvx, s.pvy);
           if (pSpd > 14) s.pAngle = Math.atan2(s.pvy, s.pvx);
 
           // Hoof dust particles
           if (pSpd > 90 && Math.random() < 0.35) {
             s.dust.push({
-              x: s.px - Math.cos(s.pAngle) * 14,
-              y: s.py - Math.sin(s.pAngle) * 14,
-              r: 3 + Math.random() * 2,
+              x: s.px - Math.cos(s.pAngle) * 18,
+              y: s.py - Math.sin(s.pAngle) * 18,
+              r: 3.5 + Math.random() * 2.5,
               alpha: 0.45,
               color: '#B5C5B2',
             });
           }
 
           // Collect speed tally
-          if (s.tokenActive && Math.hypot(s.px - s.tokenX, s.py - s.tokenY) < 26) {
+          if (s.tokenActive && Math.hypot(s.px - s.tokenX, s.py - s.tokenY) < 34) {
             s.tokenActive = false;
             s.tokenTimer = 11;
             s.pBoostLeft = 5.5;
             soundEngine.playGuqinChime();
           }
 
-          // Smart AI rival rider (approaches behind the ball to drive toward bottom gate!)
-          const aiGoalX = s.by < s.ry ? s.bx : s.bx + (s.bx < W / 2 ? 22 : -22);
-          const aiGoalY = Math.max(padY + 18, s.by - 20);
+          // Smart AI rival rider
+          const aiGoalX = s.by < s.ry ? s.bx : s.bx + (s.bx < W / 2 ? 26 : -26);
+          const aiGoalY = Math.max(padY + 24, s.by - 24);
           const adx = aiGoalX - s.rx;
           const ady = aiGoalY - s.ry;
           const adist = Math.hypot(adx, ady);
-          const aiMaxSpd = 152;
+          const aiMaxSpd = 165;
           if (adist > 4) {
             s.rvx += ((adx / adist) * aiMaxSpd - s.rvx) * Math.min(1, dt * 6);
             s.rvy += ((ady / adist) * aiMaxSpd - s.rvy) * Math.min(1, dt * 6);
           }
-          s.rx = Math.max(padX + 16, Math.min(W - padX - 16, s.rx + s.rvx * dt));
-          s.ry = Math.max(padY + 16, Math.min(H - padY - 16, s.ry + s.rvy * dt));
+          s.rx = Math.max(padX + 24, Math.min(W - padX - 24, s.rx + s.rvx * dt));
+          s.ry = Math.max(padY + 24, Math.min(H - padY - 24, s.ry + s.rvy * dt));
           const rSpd = Math.hypot(s.rvx, s.rvy);
           if (rSpd > 12) s.rAngle = Math.atan2(s.rvy, s.rvx);
 
-          // Auto crescent-mallet strike when player rides close to the ball!
+          // Generous crisp crescent-mallet strike when player rides close to the big ball!
           const dPB = Math.hypot(s.bx - s.px, s.by - s.py);
-          if (dPB < 30 && s.pSwingCd <= 0) {
-            s.pSwingCd = 0.26;
+          if (dPB < 44 && s.pSwingCd <= 0) {
+            s.pSwingCd = 0.24;
             const aimX = W * 0.5 - s.bx;
             const aimY = padY - s.by;
             const toBallX = s.bx - s.px;
             const toBallY = s.by - s.py;
-            // Blend rider momentum + angle toward ball + subtle bias toward top gate
-            const strikeVx = toBallX * 8.5 + s.pvx * 1.15 + aimX * 0.35;
-            const strikeVy = toBallY * 8.5 + s.pvy * 1.15 + aimY * 0.35;
+            const strikeVx = toBallX * 8.5 + s.pvx * 1.2 + aimX * 0.35;
+            const strikeVy = toBallY * 8.5 + s.pvy * 1.2 + aimY * 0.35;
             const mag = Math.max(1, Math.hypot(strikeVx, strikeVy));
-            const power = Math.min(440, Math.max(255, pSpd * 1.65 + 180));
+            const power = Math.min(470, Math.max(275, pSpd * 1.6 + 195));
             s.bvx = (strikeVx / mag) * power;
             s.bvy = (strikeVy / mag) * power;
             s.arcs.push({
@@ -387,7 +392,7 @@ export const PoloGame: React.FC<{ userId: string }> = ({ userId }) => {
 
           // AI Rival mallet strike!
           const dRB = Math.hypot(s.bx - s.rx, s.by - s.ry);
-          if (dRB < 29 && s.rSwingCd <= 0) {
+          if (dRB < 41 && s.rSwingCd <= 0) {
             s.rSwingCd = 0.42;
             const tx = W * 0.5 + (Math.random() - 0.5) * 68 - s.bx;
             const ty = H - padY - s.by;
@@ -633,6 +638,31 @@ export const PoloGame: React.FC<{ userId: string }> = ({ userId }) => {
         ctx.restore();
       }
 
+      // Virtual Joystick Visual Ring while touching (mobile thumb clarity!)
+      if (s.pointerActive && !s.over) {
+        const jdx = s.joyCurrX - s.joyOriginX;
+        const jdy = s.joyCurrY - s.joyOriginY;
+        const jdist = Math.hypot(jdx, jdy);
+        const clamped = Math.min(34, jdist);
+        const kx = jdist > 1 ? s.joyOriginX + (jdx / jdist) * clamped : s.joyOriginX;
+        const ky = jdist > 1 ? s.joyOriginY + (jdy / jdist) * clamped : s.joyOriginY;
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(47, 87, 76, 0.38)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(s.joyOriginX, s.joyOriginY, 34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(47, 87, 76, 0.65)';
+        ctx.beginPath();
+        ctx.arc(kx, ky, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       // Goal announcement banner
       if (s.pauseBanner > 0 && !s.over) {
         ctx.save();
@@ -671,27 +701,18 @@ export const PoloGame: React.FC<{ userId: string }> = ({ userId }) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     const p = toLocal(e);
     s.pointerActive = true;
-    s.targetX = p.x;
-    s.targetY = p.y;
-    // Quick burst gallop on tap if cooled down!
-    if (s.pDashCd <= 0) {
-      const dx = p.x - s.px;
-      const dy = p.y - s.py;
-      const d = Math.hypot(dx, dy);
-      if (d > 10) {
-        s.pvx = (dx / d) * 310;
-        s.pvy = (dy / d) * 310;
-        s.pDashCd = 0.7;
-      }
-    }
+    s.joyOriginX = p.x;
+    s.joyOriginY = p.y;
+    s.joyCurrX = p.x;
+    s.joyCurrY = p.y;
   };
 
   const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const s = simRef.current;
     if (!s.pointerActive) return;
     const p = toLocal(e);
-    s.targetX = p.x;
-    s.targetY = p.y;
+    s.joyCurrX = p.x;
+    s.joyCurrY = p.y;
   };
 
   const onUp = () => {
@@ -770,7 +791,7 @@ export const PoloGame: React.FC<{ userId: string }> = ({ userId }) => {
         )}
       </div>
 
-      <p className="pp-drag-hint">按住画布任意处拖动即可策马疾驰，靠近朱漆木球自动挥月杖击球</p>
+      <p className="pp-drag-hint">按住画布任意处滑动摇杆即可策马冲刺（手指不挡人），靠近大球自动挥杖爆射</p>
     </div>
   );
 };
