@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { X, UserPlus, Check, Lock, Trash2, Download, Upload, Copy } from 'lucide-react';
+import { X, UserPlus, Check, Lock, Trash2, Download, Upload, Copy, LogOut } from 'lucide-react';
 import { INK_PALETTE, formatStudyTime } from '../data/exams';
 import {
   UserProfile,
   exportUserBackup,
   getUserSummaryStats,
+  hashPassword,
   importUserBackup,
 } from '../utils/userStore';
 import { soundEngine } from '../utils/audio';
@@ -13,14 +14,10 @@ interface UserModalProps {
   users: UserProfile[];
   activeUserId: string;
   onSwitchUser: (userId: string) => void;
-  onCreateUser: (
-    profile: Omit<UserProfile, 'id' | 'createdAt'>,
-    withDefaultCourses: boolean
-  ) => void;
+  onCreateUser: (profile: UserProfile) => void;
   onDeleteUser: (userId: string) => void;
-  onImportUser: (
-    imported: NonNullable<ReturnType<typeof importUserBackup>>
-  ) => void;
+  onImportUser: (imported: NonNullable<ReturnType<typeof importUserBackup>>) => void;
+  onLogout: () => void;
   onClose: () => void;
 }
 
@@ -31,14 +28,15 @@ export const UserModal: React.FC<UserModalProps> = ({
   onCreateUser,
   onDeleteUser,
   onImportUser,
+  onLogout,
   onClose,
 }) => {
   const [mode, setMode] = useState<'list' | 'create' | 'backup'>('list');
   const [name, setName] = useState('');
   const [sealChar, setSealChar] = useState('');
   const [inkColor, setInkColor] = useState(INK_PALETTE[2].color);
-  const [pin, setPin] = useState('');
-  const [useDefaultCourses, setUseDefaultCourses] = useState(false);
+  const [password, setPassword] = useState('');
+  const [createError, setCreateError] = useState('');
 
   const [unlockTarget, setUnlockTarget] = useState<UserProfile | null>(null);
   const [pinInput, setPinInput] = useState('');
@@ -55,7 +53,7 @@ export const UserModal: React.FC<UserModalProps> = ({
       onClose();
       return;
     }
-    if (u.pin) {
+    if (u.passwordHash) {
       setUnlockTarget(u);
       setPinInput('');
       setPinError('');
@@ -66,10 +64,11 @@ export const UserModal: React.FC<UserModalProps> = ({
     }
   };
 
-  const handleVerifyPin = (e: React.FormEvent) => {
+  const handleVerifyPin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!unlockTarget) return;
-    if (pinInput.trim() === unlockTarget.pin) {
+    const hashed = await hashPassword(pinInput);
+    if (hashed === unlockTarget.passwordHash) {
       soundEngine.playGuqinChime();
       onSwitchUser(unlockTarget.id);
       setUnlockTarget(null);
@@ -80,20 +79,27 @@ export const UserModal: React.FC<UserModalProps> = ({
     }
   };
 
-  const handleCreateSubmit = (e: React.FormEvent) => {
+  const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setCreateError('');
     const clean = name.trim();
     if (!clean) return;
+    if (users.some((u) => u.username.toLowerCase() === clean.toLowerCase())) {
+      setCreateError('该雅号已存在，请换一个');
+      return;
+    }
+    const pwdHash = password.trim() ? await hashPassword(password) : '';
+    const profile: UserProfile = {
+      id: `scholar_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      username: clean,
+      name: clean,
+      sealChar: (sealChar.trim() || clean[0] || '墨').slice(0, 1),
+      inkColor,
+      passwordHash: pwdHash,
+      createdAt: Date.now(),
+    };
     soundEngine.playGuqinChime();
-    onCreateUser(
-      {
-        name: clean,
-        sealChar: (sealChar.trim() || clean[0] || '墨').slice(0, 1),
-        inkColor,
-        pin: pin.trim() || undefined,
-      },
-      useDefaultCourses
-    );
+    onCreateUser(profile);
     onClose();
   };
 
@@ -102,7 +108,7 @@ export const UserModal: React.FC<UserModalProps> = ({
     setExportCode(code);
     if (navigator.clipboard) {
       navigator.clipboard.writeText(code).catch(() => {});
-      setBackupNotice('已生成并复制当前书生的专属书匣备份码！');
+      setBackupNotice('已生成并复制当前书生的专属书匣备份码（不含私密 API Key）！');
     } else {
       setBackupNotice('已生成备份码，请全选复制保存。');
     }
@@ -117,9 +123,9 @@ export const UserModal: React.FC<UserModalProps> = ({
     }
     soundEngine.playGuqinChime();
     onImportUser(res);
-    setBackupNotice(`已恢复书生「${res.profile.name}」的完整书匣并切换进入！`);
+    setBackupNotice(`已恢复「${res.profile.name}」的完整书匣并切换进入！`);
     setImportCode('');
-    window.setTimeout(() => onClose(), 700);
+    window.setTimeout(() => onClose(), 650);
   };
 
   return (
@@ -134,8 +140,8 @@ export const UserModal: React.FC<UserModalProps> = ({
             {activeUser.sealChar}
           </span>
           <div>
-            <h3>书生名帖 · 独立书房</h3>
-            <p>每位书生的考期课表、学习时长、纸飞机树洞与雅戏珍玩完全独立隔离。</p>
+            <h3>书生名帖 · 独立账号</h3>
+            <p>每个账号的考试ddl、学习时长、纸飞机与小游戏战绩严格隔离。</p>
           </div>
         </div>
 
@@ -148,83 +154,100 @@ export const UserModal: React.FC<UserModalProps> = ({
               setUnlockTarget(null);
             }}
           >
-            切换书生 ({users.length})
+            切换账号 ({users.length})
           </button>
           <button
             type="button"
             className={mode === 'create' ? 'is-active' : ''}
             onClick={() => setMode('create')}
           >
-            新建名帖
+            新建账号
           </button>
           <button
             type="button"
             className={mode === 'backup' ? 'is-active' : ''}
             onClick={() => setMode('backup')}
           >
-            跨设备导入/导出
+            导入/导出
           </button>
         </div>
 
-        {/* Mode 1: Switch User */}
         {mode === 'list' && !unlockTarget && (
-          <div className="user-profile-list">
-            {users.map((u) => {
-              const stats = getUserSummaryStats(u.id);
-              const isCurrent = u.id === activeUserId;
-              return (
-                <div
-                  key={u.id}
-                  className={`user-profile-card ${isCurrent ? 'is-current' : ''}`}
-                  onClick={() => handleSelectUser(u)}
-                >
-                  <span className="row-seal" style={{ backgroundColor: u.inkColor }}>
-                    {u.sealChar}
-                  </span>
-                  <div className="user-card-meta">
-                    <div className="user-card-name-row">
-                      <strong>{u.name}</strong>
-                      {u.pin && <Lock size={12} className="user-pin-icon" />}
-                      {isCurrent && <span className="user-current-tag">当前书案</span>}
-                    </div>
-                    <span>
-                      {stats.courseCount} 科 · 累计 {formatStudyTime(stats.totalSeconds)} ·{' '}
-                      {stats.planeCount} 架纸飞机
+          <>
+            <div className="user-profile-list">
+              {users.map((u) => {
+                const stats = getUserSummaryStats(u.id);
+                const isCurrent = u.id === activeUserId;
+                return (
+                  <div
+                    key={u.id}
+                    className={`user-profile-card ${isCurrent ? 'is-current' : ''}`}
+                    onClick={() => handleSelectUser(u)}
+                  >
+                    <span className="row-seal" style={{ backgroundColor: u.inkColor }}>
+                      {u.sealChar}
                     </span>
+                    <div className="user-card-meta">
+                      <div className="user-card-name-row">
+                        <strong>{u.name}</strong>
+                        {u.passwordHash && <Lock size={12} className="user-pin-icon" />}
+                        {isCurrent && <span className="user-current-tag">当前登录</span>}
+                      </div>
+                      <span>
+                        {stats.courseCount} 科 · 累计 {formatStudyTime(stats.totalSeconds)} ·{' '}
+                        {stats.planeCount} 架纸飞机
+                      </span>
+                    </div>
+                    {!isCurrent && (
+                      <button
+                        type="button"
+                        className="manager-del-btn"
+                        title="删除此账号及全部记录"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (window.confirm(`确定清空并删除「${u.name}」的全部数据吗？`)) {
+                            onDeleteUser(u.id);
+                          }
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                   </div>
-                  {users.length > 1 && !isCurrent && (
-                    <button
-                      type="button"
-                      className="manager-del-btn"
-                      title="删除此书生及全部记录"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (window.confirm(`确定清空并删除「${u.name}」的全部学习记录与纸飞机吗？`)) {
-                          onDeleteUser(u.id);
-                        }
-                      }}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+
+            <div className="manager-footer">
+              <button
+                type="button"
+                className="ink-chip-btn"
+                onClick={() => {
+                  onClose();
+                  onLogout();
+                }}
+              >
+                <LogOut size={14} />
+                退出当前账号
+              </button>
+              <button type="button" className="btn-ink-primary" onClick={onClose}>
+                完成
+              </button>
+            </div>
+          </>
         )}
 
-        {/* PIN Verification Prompt */}
         {mode === 'list' && unlockTarget && (
           <form className="user-pin-box" onSubmit={handleVerifyPin}>
             <p>
-              进入 <strong>{unlockTarget.name}</strong> 的私密书房需验证口令：
+              切换到 <strong>{unlockTarget.name}</strong> 需验证登录口令：
             </p>
             <div className="user-pin-row">
               <input
                 type="password"
-                maxLength={8}
+                maxLength={16}
                 className="manager-name-input"
-                placeholder="输入私密口令"
+                placeholder="输入登录口令"
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value)}
                 autoFocus
@@ -235,24 +258,19 @@ export const UserModal: React.FC<UserModalProps> = ({
               </button>
             </div>
             {pinError && <span className="user-pin-error">{pinError}</span>}
-            <button
-              type="button"
-              className="ink-chip-btn"
-              onClick={() => setUnlockTarget(null)}
-            >
+            <button type="button" className="ink-chip-btn" onClick={() => setUnlockTarget(null)}>
               返回列表
             </button>
           </form>
         )}
 
-        {/* Mode 2: Create New User */}
         {mode === 'create' && (
           <form className="user-create-form" onSubmit={handleCreateSubmit}>
             <div className="user-form-row">
-              <label>书生雅号</label>
+              <label>书生雅号（用户名）</label>
               <input
                 type="text"
-                maxLength={12}
+                maxLength={14}
                 className="manager-name-input"
                 placeholder="如：青衫客 / 小林"
                 value={name}
@@ -274,14 +292,14 @@ export const UserModal: React.FC<UserModalProps> = ({
                 />
               </div>
               <div className="user-form-row">
-                <label>私密口令（选填）</label>
+                <label>登录口令（选填）</label>
                 <input
                   type="password"
-                  maxLength={8}
+                  maxLength={16}
                   className="manager-name-input"
-                  placeholder="保护树洞不被人翻看"
-                  value={pin}
-                  onChange={(e) => setPin(e.target.value)}
+                  placeholder="SHA-256 加密保护"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
                 />
               </div>
             </div>
@@ -302,28 +320,20 @@ export const UserModal: React.FC<UserModalProps> = ({
               </div>
             </div>
 
-            <label className="user-check-row">
-              <input
-                type="checkbox"
-                checked={useDefaultCourses}
-                onChange={(e) => setUseDefaultCourses(e.target.checked)}
-              />
-              <span>预置默认四科示例（不勾选则从全新课表开始，可随时在「岁时」里自定科目）</span>
-            </label>
+            {createError && <span className="user-pin-error">{createError}</span>}
 
             <button type="submit" className="btn-ink-primary guanpu-toss-btn">
               <UserPlus size={15} />
-              立此名帖并进入书房
+              创建全新空白书房并切换
             </button>
           </form>
         )}
 
-        {/* Mode 3: Export / Import across devices */}
         {mode === 'backup' && (
           <div className="user-backup-panel">
             <div className="backup-section">
               <strong>导出「{activeUser.name}」的书匣码</strong>
-              <p>把你的课表、学习时长、纸飞机与关扑珍玩带到手机或另一台电脑。</p>
+              <p>把课表、学习时长、纸飞机与关扑珍玩迁移到手机或另一台电脑。</p>
               <button type="button" className="ink-chip-btn" onClick={handleExport}>
                 <Download size={14} />
                 生成并复制书匣码
@@ -358,7 +368,7 @@ export const UserModal: React.FC<UserModalProps> = ({
                 onClick={handleImport}
               >
                 <Upload size={14} />
-                导入为独立书生并进入
+                导入为独立账号并进入
               </button>
             </div>
 

@@ -26,64 +26,14 @@ export const INK_PALETTE = [
 const LOT_VERSES = [
   '先固其本，首战得稳，余者自明。',
   '理顺脉络，调度有度，不惧繁杂。',
-  '明辨层关，守其要隘，一笔成章。',
-  '文法虽峻，逐阶而登，终见晴川。',
+  '明辨要隘，逐章推进，一笔成章。',
   '静水流深，寸进亦喜，自有回响。',
   '拨云见日，专攻一隅，破竹可期。',
+  '不必求全，翻开首卷，胜过空想。',
 ];
 
-export const DEFAULT_EXAM_COURSES: ExamCourse[] = [
-  {
-    id: 'syssec',
-    name: '系统安全',
-    shortName: '系统安全',
-    sealChar: '安',
-    month: 1,
-    day: 6,
-    dateLabel: '1月6日',
-    gapNote: '首场大考',
-    lotVerse: '先固其本，首战得稳，余者自明。',
-    inkColor: '#b9444c',
-  },
-  {
-    id: 'os',
-    name: '操作系统原理',
-    shortName: '操作系统',
-    sealChar: '系',
-    month: 1,
-    day: 9,
-    dateLabel: '1月9日',
-    gapNote: '距上场仅隔二日',
-    lotVerse: '理顺脉络，调度有度，不惧繁杂。',
-    inkColor: '#3a5d73',
-  },
-  {
-    id: 'netsec',
-    name: '计算机网络安全',
-    shortName: '网络安全',
-    sealChar: '网',
-    month: 1,
-    day: 11,
-    dateLabel: '1月11日',
-    gapNote: '距上场仅隔一日',
-    lotVerse: '明辨层关，守其要隘，一笔成章。',
-    inkColor: '#3d6f62',
-  },
-  {
-    id: 'compiler',
-    name: '编译原理',
-    shortName: '编译原理',
-    sealChar: '译',
-    month: 1,
-    day: 13,
-    dateLabel: '1月13日',
-    gapNote: '距上场仅隔一日',
-    lotVerse: '文法虽峻，逐阶而登，终见晴川。',
-    inkColor: '#665378',
-  },
-];
-
-export const EXAM_COURSES = DEFAULT_EXAM_COURSES;
+// Initial state is strictly empty — every user sets their own courses & dates!
+export const DEFAULT_EXAM_COURSES: ExamCourse[] = [];
 
 export function resolveExamYear(now: Date): number {
   return now.getMonth() >= 9 ? now.getFullYear() + 1 : now.getFullYear();
@@ -100,14 +50,14 @@ export function formatInputDate(course: ExamCourse, now: Date): string {
 }
 
 export function normalizeCourses(rawCourses: ExamCourse[], now: Date): ExamCourse[] {
-  const list = rawCourses.length > 0 ? rawCourses : DEFAULT_EXAM_COURSES;
-  const sorted = [...list].sort(
+  if (!rawCourses || rawCourses.length === 0) return [];
+  const sorted = [...rawCourses].sort(
     (a, b) => resolveExamDate(a, now).getTime() - resolveExamDate(b, now).getTime()
   );
 
   return sorted.map((c, idx) => {
     const curDate = resolveExamDate(c, now);
-    let gapNote = '首场大考';
+    let gapNote = '首场考试';
     if (idx > 0) {
       const prevDate = resolveExamDate(sorted[idx - 1], now);
       const diff = Math.round((curDate.getTime() - prevDate.getTime()) / (1000 * 60 * 60 * 24));
@@ -156,14 +106,11 @@ export interface MonthDayCell {
   exams: ExamCourse[];
 }
 
-/**
- * Build a genuine Monday-first 7-column calendar matrix for any (year, monthIndex 0-11).
- */
 export function buildMonthGrid(
   year: number,
   monthIndex: number,
   now: Date,
-  courses: ExamCourse[] = DEFAULT_EXAM_COURSES
+  courses: ExamCourse[]
 ): MonthDayCell[] {
   const firstDay = new Date(year, monthIndex, 1);
   const startOffset = (firstDay.getDay() + 6) % 7;
@@ -202,12 +149,12 @@ export function buildMonthGrid(
 export function pickWeightedCourse(
   now: Date,
   courseSeconds: Record<CourseId, number>,
-  courses: ExamCourse[] = DEFAULT_EXAM_COURSES,
+  courses: ExamCourse[],
   excludeId?: CourseId
-): ExamCourse {
-  const safeCourses = courses.length > 0 ? courses : DEFAULT_EXAM_COURSES;
-  const upcoming = safeCourses.filter((c) => !getCourseCountdown(c, now).isPast);
-  const pool = upcoming.length > 0 ? upcoming : safeCourses;
+): ExamCourse | null {
+  if (!courses || courses.length === 0) return null;
+  const upcoming = courses.filter((c) => !getCourseCountdown(c, now).isPast);
+  const pool = upcoming.length > 0 ? upcoming : courses;
   const filtered = pool.length > 1 && excludeId ? pool.filter((c) => c.id !== excludeId) : pool;
 
   const weights = filtered.map((c) => {

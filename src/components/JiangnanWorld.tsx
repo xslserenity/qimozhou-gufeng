@@ -1413,23 +1413,23 @@ export const JiangnanWorld: React.FC<JiangnanWorldProps> = ({
         onPointerLeave={handlePointerCancel}
       />
 
-      {/* Diegetic Desk Object Labels */}
+      {/* Diegetic Desk Object Labels (Only text updated, patterns unchanged!) */}
       {!focusMode && (
         <>
           <button type="button" className="diegetic-tag tag-calendar" onClick={onClickCalendar}>
-            岁时台历
+            考试ddl
           </button>
 
           <button type="button" className="diegetic-tag tag-pitchpot" onClick={onClickPitchPot}>
-            投壶雅戏
+            学累了玩会儿
           </button>
 
           <button type="button" className="diegetic-tag tag-lots" onClick={onClickLots}>
-            签筒求科
+            帮我选一门
           </button>
 
           <button type="button" className="diegetic-tag tag-incense" onClick={onClickIncense}>
-            听风香炉
+            奏乐
           </button>
 
           <button
@@ -1438,7 +1438,7 @@ export const JiangnanWorld: React.FC<JiangnanWorldProps> = ({
             onClick={onClickWakePaper}
           >
             <i>戒</i>
-            <span>纸团</span>
+            <span>求骂我</span>
           </button>
 
           <button
@@ -1447,7 +1447,7 @@ export const JiangnanWorld: React.FC<JiangnanWorldProps> = ({
             onClick={onClickSoothePaper}
           >
             <i>安</i>
-            <span>纸团</span>
+            <span>我不得劲</span>
           </button>
 
           <button

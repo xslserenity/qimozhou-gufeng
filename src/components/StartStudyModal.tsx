@@ -42,38 +42,55 @@ export const StartStudyModal: React.FC<StartStudyModalProps> = ({
           </div>
         </div>
 
-        <div className="start-course-grid">
-          {courses.map((course) => {
-            const cd = getCourseCountdown(course, now);
-            const studied = courseSeconds[course.id] || 0;
-            return (
-              <button
-                key={course.id}
-                type="button"
-                className="start-course-card"
-                onClick={() => {
-                  soundEngine.playBambooClack();
-                  onPickCourse(course.id);
-                }}
-              >
-                <div className="start-card-top">
-                  <span className="start-card-seal" style={{ backgroundColor: course.inkColor }}>
-                    {course.sealChar}
-                  </span>
-                  <span className="start-card-days">
-                    {cd.daysLeft > 0 ? `余 ${cd.daysLeft} 日` : '考期将至'}
-                  </span>
-                </div>
-                <strong className="start-card-name">{course.name}</strong>
-                <div className="start-card-meta">
-                  <span>{course.dateLabel}</span>
-                  <span>·</span>
-                  <span>{formatStudyTime(studied)}</span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+        {courses.length === 0 ? (
+          <div className="empty-courses-card">
+            <p>你还没有添加任何考试科目，先填上自己的考试 ddl 吧！</p>
+            <button
+              type="button"
+              className="btn-ink-primary"
+              onClick={() => {
+                soundEngine.playBambooClack();
+                onManageCourses();
+              }}
+            >
+              <Settings2 size={15} />
+              去添加我的考试科目
+            </button>
+          </div>
+        ) : (
+          <div className="start-course-grid">
+            {courses.map((course) => {
+              const cd = getCourseCountdown(course, now);
+              const studied = courseSeconds[course.id] || 0;
+              return (
+                <button
+                  key={course.id}
+                  type="button"
+                  className="start-course-card"
+                  onClick={() => {
+                    soundEngine.playBambooClack();
+                    onPickCourse(course.id);
+                  }}
+                >
+                  <div className="start-card-top">
+                    <span className="start-card-seal" style={{ backgroundColor: course.inkColor }}>
+                      {course.sealChar}
+                    </span>
+                    <span className="start-card-days">
+                      {cd.daysLeft > 0 ? `余 ${cd.daysLeft} 日` : '考期将至'}
+                    </span>
+                  </div>
+                  <strong className="start-card-name">{course.name}</strong>
+                  <div className="start-card-meta">
+                    <span>{course.dateLabel}</span>
+                    <span>·</span>
+                    <span>{formatStudyTime(studied)}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <button
           type="button"

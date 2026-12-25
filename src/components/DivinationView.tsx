@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { RotateCcw, ArrowRight, Hand } from 'lucide-react';
+import { RotateCcw, ArrowRight, Hand, Settings2 } from 'lucide-react';
 import {
   CourseId,
   ExamCourse,
@@ -13,6 +13,7 @@ interface DivinationViewProps {
   courses: ExamCourse[];
   courseSeconds: Record<CourseId, number>;
   onAcceptCourse: (courseId: CourseId) => void;
+  onOpenCourseManager: () => void;
 }
 
 interface BambooStick {
@@ -42,6 +43,7 @@ export const DivinationView: React.FC<DivinationViewProps> = ({
   courses,
   courseSeconds,
   onAcceptCourse,
+  onOpenCourseManager,
 }) => {
   const [result, setResult] = useState<ExamCourse | null>(null);
   const [lotStage, setLotStage] = useState<'ready' | 'shaking' | 'falling' | 'landed'>('ready');
@@ -165,6 +167,7 @@ export const DivinationView: React.FC<DivinationViewProps> = ({
 
     if (p.energy >= 100) {
       const chosen = pickWeightedCourse(now, courseSeconds, courses);
+      if (!chosen) return;
       p.winnerCourse = chosen;
       p.stage = 'falling';
       setLotStage('falling');
@@ -558,10 +561,19 @@ export const DivinationView: React.FC<DivinationViewProps> = ({
   return (
     <div className="page-container divination-page">
       <div className="div-page-title">
-        <h2>案头摇签 · 择科开卷</h2>
+        <h2>案头摇签 · 帮我选一门</h2>
       </div>
 
-      <div className="ritual-stage">
+      {courses.length === 0 ? (
+        <div className="empty-courses-card" style={{ width: '100%', maxWidth: 380 }}>
+          <p>竹筒里还是空的呢！先登记你的考试科目与日期，再来摇签选一门吧。</p>
+          <button type="button" className="btn-ink-primary" onClick={onOpenCourseManager}>
+            <Settings2 size={15} />
+            去添加考试科目
+          </button>
+        </div>
+      ) : (
+        <div className="ritual-stage">
         {result ? (
           <div className="silk-lot-slip">
             <div className="lot-stick-preview">
@@ -646,6 +658,7 @@ export const DivinationView: React.FC<DivinationViewProps> = ({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 };

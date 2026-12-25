@@ -8,8 +8,9 @@ import {
   getTodayKey,
   normalizeCourses,
 } from './data/exams';
-import { SOOTHE_SCRIPTS, WAKE_SCRIPTS, fillTemplate } from './data/quotes';
+import { SOOTHE_SCRIPTS, WAKE_SCRIPTS } from './data/quotes';
 import { AmbientMode, soundEngine } from './utils/audio';
+import { generatePaperSlipWithDeepSeek } from './utils/deepseek';
 import {
   UserProfile,
   UserRegistry,
@@ -23,6 +24,7 @@ import {
   saveUserRegistry,
   saveUserStudyData,
 } from './utils/userStore';
+import { AuthGateView } from './components/AuthGateView';
 import { JiangnanWorld, WeatherMode } from './components/JiangnanWorld';
 import { RealCalendarView } from './components/RealCalendarView';
 import { DivinationView } from './components/DivinationView';
@@ -40,14 +42,18 @@ type NavTab = 'desk' | 'calendar' | 'divination' | 'pitchpot' | 'wind';
 
 export function App() {
   const [registry, setRegistry] = useState<UserRegistry>(loadUserRegistry);
-  const [data, setData] = useState<UserStudyData>(() =>
-    loadUserStudyData(loadUserRegistry().activeUserId)
-  );
+  const [data, setData] = useState<UserStudyData>(() => {
+    const reg = loadUserRegistry();
+    return reg.activeUserId ? loadUserStudyData(reg.activeUserId) : createEmptyUserData();
+  });
   const [tab, setTab] = useState<NavTab>('desk');
   const [now, setNow] = useState<Date>(() => new Date());
 
   const activeUser = useMemo(
-    () => registry.users.find((u) => u.id === registry.activeUserId) || registry.users[0],
+    () =>
+      registry.activeUserId
+        ? registry.users.find((u) => u.id === registry.activeUserId) || null
+        : null,
     [registry]
   );
 
@@ -57,7 +63,7 @@ export function App() {
   );
 
   const [selectedCourseId, setSelectedCourseId] = useState<CourseId>(
-    () => data.activeFocus?.courseId || normalizedCourses[0]?.id || 'syssec'
+    () => data.activeFocus?.courseId || normalizedCourses[0]?.id || ''
   );
   const [showStartModal, setShowStartModal] = useState(false);
   const [showCourseManager, setShowCourseManager] = useState(false);
@@ -65,6 +71,7 @@ export function App() {
   const [showIcebreaker, setShowIcebreaker] = useState(false);
   const [showTreehole, setShowTreehole] = useState(false);
   const [activeLetter, setActiveLetter] = useState<PaperLetterData | null>(null);
+  const [isGeneratingAi, setIsGeneratingAi] = useState(false);
   const [planeLaunchId, setPlaneLaunchId] = useState(0);
   const [screenShake, setScreenShake] = useState(false);
   const [idleSeconds, setIdleSeconds] = useState(0);
@@ -81,24 +88,31 @@ export function App() {
 
   const firstExam = useMemo(
     () =>
-      normalizedCourses.find((c) => !getCourseCountdown(c, now).isPast) || normalizedCourses[0],
+      normalizedCourses.find((c) => !getCourseCountdown(c, now).isPast) ||
+      normalizedCourses[0] ||
+      null,
     [normalizedCourses, now]
   );
-  const firstCountdown = useMemo(() => getCourseCountdown(firstExam, now), [firstExam, now]);
+  const firstCountdown = useMemo(
+    () => (firstExam ? getCourseCountdown(firstExam, now) : null),
+    [firstExam, now]
+  );
 
   // Persist active user's study data strictly under their own namespaced key
   useEffect(() => {
-    saveUserStudyData(registry.activeUserId, data);
+    if (registry.activeUserId) {
+      saveUserStudyData(registry.activeUserId, data);
+    }
   }, [registry.activeUserId, data]);
 
-  // Persist user registry
   useEffect(() => {
     saveUserRegistry(registry);
   }, [registry]);
 
-  // Keep selectedCourseId valid when courses change
   useEffect(() => {
-    if (!normalizedCourses.some((c) => c.id === selectedCourseId) && normalizedCourses[0]) {
+    if (normalizedCourses.length === 0) {
+      setSelectedCourseId('');
+    } else if (!normalizedCourses.some((c) => c.id === selectedCourseId)) {
       setSelectedCourseId(normalizedCourses[0].id);
     }
   }, [normalizedCourses, selectedCourseId]);
@@ -137,7 +151,7 @@ export function App() {
     };
   }, []);
 
-  // --- Multi-user isolation handlers ---
+  // --- Strict Multi-User Auth & Isolation Handlers ---
   const activateUser = (nextRegistry: UserRegistry, nextData: UserStudyData) => {
     soundEngine.stopAmbient();
     soundEngine.stopPurr();
@@ -146,11 +160,23 @@ export function App() {
     setShowIcebreaker(false);
     setShowTreehole(false);
     setShowStartModal(false);
+    setShowCourseManager(false);
     setIdleSeconds(0);
+    setTab('desk');
     setRegistry(nextRegistry);
     setData(nextData);
     const norm = normalizeCourses(nextData.courses, now);
-    setSelectedCourseId(nextData.activeFocus?.courseId || norm[0]?.id || 'syssec');
+    setSelectedCourseId(nextData.activeFocus?.courseId || norm[0]?.id || '');
+  };
+
+  const handleRegisterUser = (profile: UserProfile) => {
+    const freshData = createEmptyUserData();
+    saveUserStudyData(profile.id, freshData);
+    const nextReg: UserRegistry = {
+      users: [...registry.users, profile],
+      activeUserId: profile.id,
+    };
+    activateUser(nextReg, freshData);
   };
 
   const handleSwitchUser = (userId: string) => {
@@ -159,26 +185,18 @@ export function App() {
     activateUser(nextReg, nextData);
   };
 
-  const handleCreateUser = (
-    profileInput: Omit<UserProfile, 'id' | 'createdAt'>,
-    withDefaultCourses: boolean
-  ) => {
-    const newProfile: UserProfile = {
-      ...profileInput,
-      id: `scholar_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-      createdAt: Date.now(),
-    };
-    const freshData = createEmptyUserData(withDefaultCourses);
-    saveUserStudyData(newProfile.id, freshData);
-    const nextReg: UserRegistry = {
-      users: [...registry.users, newProfile],
-      activeUserId: newProfile.id,
-    };
-    activateUser(nextReg, freshData);
+  const handleLogout = () => {
+    soundEngine.stopAmbient();
+    soundEngine.stopPurr();
+    setAmbient('off');
+    setActiveLetter(null);
+    setShowUserModal(false);
+    setRegistry((prev) => ({ ...prev, activeUserId: null }));
+    setData(createEmptyUserData());
   };
 
   const handleDeleteUser = (userId: string) => {
-    if (registry.users.length <= 1 || userId === registry.activeUserId) return;
+    if (userId === registry.activeUserId) return;
     deleteUserAllData(userId);
     setRegistry((prev) => ({
       ...prev,
@@ -213,6 +231,13 @@ export function App() {
     }));
   };
 
+  const handleSaveDeepseekKey = (key: string) => {
+    setData((prev) => ({
+      ...prev,
+      deepseekKey: key,
+    }));
+  };
+
   const pickIndex = (len: number, ref: React.MutableRefObject<number>) => {
     let idx = Math.floor(Math.random() * len);
     if (len > 1 && idx === ref.current) idx = (idx + 1) % len;
@@ -225,7 +250,7 @@ export function App() {
       const pool = kind === 'wake' ? WAKE_SCRIPTS : SOOTHE_SCRIPTS;
       const ref = kind === 'wake' ? lastWakeIdx : lastSootheIdx;
       const idx = pickIndex(pool.length, ref);
-      const text = fillTemplate(pool[idx], firstCountdown.daysLeft, firstCountdown.effectiveHours);
+      const fallbackText = pool[idx];
 
       soundEngine.playPaperUnfold();
       if (kind === 'wake') {
@@ -240,19 +265,41 @@ export function App() {
       }
 
       letterCounter.current += 1;
+      const currentId = letterCounter.current;
+      const apiKey = (data.deepseekKey || '').trim();
+
       setActiveLetter({
-        id: letterCounter.current,
+        id: currentId,
         kind,
-        text,
+        text: fallbackText,
         autoTriggered,
+        fromAi: false,
       });
+
+      // If user configured their private DeepSeek API key, fetch a fresh <=25 char line!
+      if (apiKey) {
+        setIsGeneratingAi(true);
+        const hint =
+          firstExam && firstCountdown && firstCountdown.daysLeft >= 0
+            ? `近期有考试《${firstExam.name}》，还剩${firstCountdown.daysLeft}天`
+            : undefined;
+        generatePaperSlipWithDeepSeek(apiKey, kind, hint).then((aiText) => {
+          setIsGeneratingAi(false);
+          if (aiText) {
+            setActiveLetter((prev) =>
+              prev && prev.id === currentId ? { ...prev, text: aiText, fromAi: true } : prev
+            );
+          }
+        });
+      }
     },
-    [firstCountdown.daysLeft, firstCountdown.effectiveHours]
+    [data.deepseekKey, firstExam, firstCountdown]
   );
 
-  // Idle detection: if sitting on Desk without studying for 45s, auto-unfold wake-up paper + vibrate!
+  // Idle detection: if sitting on Desk without studying for 45s, auto-unfold 「求骂我」
   useEffect(() => {
     if (
+      !activeUser ||
       data.activeFocus ||
       tab !== 'desk' ||
       activeLetter ||
@@ -275,6 +322,7 @@ export function App() {
     }, 1000);
     return () => window.clearInterval(id);
   }, [
+    activeUser,
     data.activeFocus,
     tab,
     activeLetter,
@@ -286,14 +334,28 @@ export function App() {
     openPaperBall,
   ]);
 
-  const selectedCourse = useMemo(
-    () => normalizedCourses.find((c) => c.id === selectedCourseId) || normalizedCourses[0],
-    [normalizedCourses, selectedCourseId]
-  );
+  // Require login / registration before showing desk (ZERO personal info leaked!)
+  if (!activeUser) {
+    return (
+      <AuthGateView
+        users={registry.users}
+        onRegister={handleRegisterUser}
+        onLogin={handleSwitchUser}
+        onImport={handleImportUser}
+      />
+    );
+  }
+
+  const selectedCourse =
+    normalizedCourses.find((c) => c.id === selectedCourseId) || normalizedCourses[0] || null;
 
   const todaySeconds = data.dailySeconds[getTodayKey(now)] || 0;
 
   const handleStartFocus = (courseId: CourseId = selectedCourseId) => {
+    if (!courseId) {
+      setShowCourseManager(true);
+      return;
+    }
     setSelectedCourseId(courseId);
     setShowIcebreaker(false);
     setActiveLetter(null);
@@ -318,7 +380,7 @@ export function App() {
       ...prev,
       activeFocus: null,
       courseSeconds:
-        duration >= 10
+        duration >= 10 && finishedCourse
           ? {
               ...prev.courseSeconds,
               [finishedCourse.id]: (prev.courseSeconds[finishedCourse.id] || 0) + duration,
@@ -335,14 +397,14 @@ export function App() {
 
     setIdleSeconds(0);
     setTab('desk');
-    if (duration >= 10) {
+    if (duration >= 10 && finishedCourse) {
       soundEngine.playGuqinChime();
       const mins = Math.max(1, Math.round(duration / 60));
       letterCounter.current += 1;
       setActiveLetter({
         id: letterCounter.current,
         kind: 'soothe',
-        text: `刚刚静心伏案 ${mins} 分钟，读了《${finishedCourse.name}》。已记入「${activeUser.name}」的岁时薄中。歇口茶，摸摸小狸猫吧。`,
+        text: `刚学了 ${mins} 分钟《${finishedCourse.name}》，真棒！摸摸小猫歇会儿吧。`,
       });
     }
   };
@@ -391,7 +453,7 @@ export function App() {
   };
 
   // Focus Sanctuary
-  if (data.activeFocus) {
+  if (data.activeFocus && selectedCourse) {
     const activeCourse =
       normalizedCourses.find((c) => c.id === data.activeFocus?.courseId) || selectedCourse;
     return (
@@ -435,28 +497,28 @@ export function App() {
             className={tab === 'calendar' ? 'is-active' : ''}
             onClick={() => setTab('calendar')}
           >
-            岁时
+            考试ddl
           </button>
           <button
             type="button"
             className={tab === 'divination' ? 'is-active' : ''}
             onClick={() => setTab('divination')}
           >
-            求签
+            选一门
           </button>
           <button
             type="button"
             className={tab === 'pitchpot' ? 'is-active' : ''}
             onClick={() => setTab('pitchpot')}
           >
-            雅戏
+            玩会儿
           </button>
           <button
             type="button"
             className={tab === 'wind' ? 'is-active' : ''}
             onClick={() => setTab('wind')}
           >
-            听风
+            奏乐
           </button>
         </nav>
 
@@ -464,19 +526,28 @@ export function App() {
           <button
             type="button"
             className="header-countdown-pill"
-            onClick={() => setTab('calendar')}
+            onClick={() => {
+              if (!firstExam) setShowCourseManager(true);
+              else setTab('calendar');
+            }}
           >
             <span className="countdown-dot" />
             <span>
-              {firstExam.shortName} ·{' '}
-              {firstCountdown.daysLeft > 0 ? (
+              {firstExam && firstCountdown ? (
                 <>
-                  余 <strong>{firstCountdown.daysLeft}</strong> 日
+                  {firstExam.shortName} ·{' '}
+                  {firstCountdown.daysLeft > 0 ? (
+                    <>
+                      余 <strong>{firstCountdown.daysLeft}</strong> 日
+                    </>
+                  ) : firstCountdown.daysLeft === 0 ? (
+                    <strong>今日开考</strong>
+                  ) : (
+                    '已过'
+                  )}
                 </>
-              ) : firstCountdown.daysLeft === 0 ? (
-                <strong>今日开考</strong>
               ) : (
-                '考期已过'
+                '设置考试ddl'
               )}
             </span>
           </button>
@@ -488,7 +559,7 @@ export function App() {
               soundEngine.playBambooClack();
               setShowUserModal(true);
             }}
-            title="切换 / 新建独立书生账号"
+            title="账号管理 / 切换书生"
           >
             <span className="header-user-seal" style={{ backgroundColor: activeUser.inkColor }}>
               {activeUser.sealChar}
@@ -502,7 +573,6 @@ export function App() {
       <main className={`ink-main ${tab === 'desk' ? 'is-desk-stage' : ''}`}>
         {tab === 'desk' && (
           <div className="drama-desk-layout">
-            {/* Portrait 9:16 2nd-Floor Jiangnan Scene Frame */}
             <div className="drama-frame-outer">
               <JiangnanWorld
                 weather={data.weather}
@@ -544,7 +614,6 @@ export function App() {
                 }}
               />
 
-              {/* Subtle floating weather & today pills inside top corners */}
               <button
                 type="button"
                 className="window-weather-btn"
@@ -566,7 +635,6 @@ export function App() {
 
               <div className="window-today-pill">今日 · {formatStudyTime(todaySeconds)}</div>
 
-              {/* Clean single primary floating button */}
               <div className="desk-single-cta-wrap">
                 <button
                   type="button"
@@ -611,6 +679,10 @@ export function App() {
               setSelectedCourseId(courseId);
               setShowIcebreaker(true);
             }}
+            onOpenCourseManager={() => {
+              soundEngine.playBambooClack();
+              setShowCourseManager(true);
+            }}
           />
         )}
 
@@ -644,7 +716,7 @@ export function App() {
           onClick={() => setTab('calendar')}
         >
           <CalendarDays size={19} strokeWidth={1.7} />
-          <span>岁时</span>
+          <span>考试ddl</span>
         </button>
         <button
           type="button"
@@ -652,7 +724,7 @@ export function App() {
           onClick={() => setTab('divination')}
         >
           <Compass size={19} strokeWidth={1.7} />
-          <span>求签</span>
+          <span>选一门</span>
         </button>
         <button
           type="button"
@@ -660,7 +732,7 @@ export function App() {
           onClick={() => setTab('pitchpot')}
         >
           <Target size={19} strokeWidth={1.7} />
-          <span>雅戏</span>
+          <span>玩会儿</span>
         </button>
         <button
           type="button"
@@ -668,14 +740,18 @@ export function App() {
           onClick={() => setTab('wind')}
         >
           <Wind size={19} strokeWidth={1.7} />
-          <span>听风</span>
+          <span>奏乐</span>
         </button>
       </nav>
 
-      {/* Unfolding Paper-Ball Letter Modal */}
+      {/* Unfolding Paper-Ball Letter Modal (with optional private DeepSeek AI) */}
       {activeLetter && (
         <PaperLetterModal
           letter={activeLetter}
+          isGeneratingAi={isGeneratingAi}
+          hasDeepseekKey={Boolean(data.deepseekKey?.trim())}
+          deepseekKey={data.deepseekKey || ''}
+          onSaveDeepseekKey={handleSaveDeepseekKey}
           onClose={() => setActiveLetter(null)}
           onAnother={(kind) => openPaperBall(kind, false)}
           onOpenBook={() => {
@@ -685,7 +761,7 @@ export function App() {
         />
       )}
 
-      {/* Refined Start Study Course & Divination Modal */}
+      {/* Start Study Course & Divination Modal */}
       {showStartModal && (
         <StartStudyModal
           now={now}
@@ -718,15 +794,16 @@ export function App() {
         />
       )}
 
-      {/* Multi-User Profile & Data Isolation Modal */}
+      {/* Multi-User Profile & Auth Isolation Modal */}
       {showUserModal && (
         <UserModal
           users={registry.users}
-          activeUserId={registry.activeUserId}
+          activeUserId={activeUser.id}
           onSwitchUser={handleSwitchUser}
-          onCreateUser={handleCreateUser}
+          onCreateUser={handleRegisterUser}
           onDeleteUser={handleDeleteUser}
           onImportUser={handleImportUser}
+          onLogout={handleLogout}
           onClose={() => setShowUserModal(false)}
         />
       )}
@@ -737,11 +814,11 @@ export function App() {
       )}
 
       {/* 3-step Calm Desk-Sitting Drawer */}
-      {showIcebreaker && (
+      {showIcebreaker && selectedCourse && (
         <IcebreakerDrawer
           course={selectedCourse}
           onClose={() => setShowIcebreaker(false)}
-          onStartFocus={() => handleStartFocus(selectedCourseId)}
+          onStartFocus={() => handleStartFocus(selectedCourse.id)}
         />
       )}
     </div>

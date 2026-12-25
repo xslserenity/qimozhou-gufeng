@@ -95,13 +95,14 @@ export const RealCalendarView: React.FC<RealCalendarViewProps> = ({
         <div className="cal-nav-group">
           <button type="button" className="ink-chip-btn" onClick={onOpenCourseManager}>
             <Settings2 size={14} />
-            自定考期
+            设置考试ddl
           </button>
-          {!(viewYear === nearestDate.getFullYear() && viewMonth === nearestDate.getMonth()) && (
-            <button type="button" className="ink-chip-btn" onClick={jumpToExamMonth}>
-              看最近考期
-            </button>
-          )}
+          {nearestExam &&
+            !(viewYear === nearestDate.getFullYear() && viewMonth === nearestDate.getMonth()) && (
+              <button type="button" className="ink-chip-btn" onClick={jumpToExamMonth}>
+                看最近考期
+              </button>
+            )}
           <button
             type="button"
             className="cal-arrow-btn"
@@ -190,36 +191,46 @@ export const RealCalendarView: React.FC<RealCalendarViewProps> = ({
 
       {/* Custom exam schedule list */}
       <div className="exam-schedule-list">
-        {courses.map((course) => {
-          const cd = getCourseCountdown(course, now);
-          const sec = courseSeconds[course.id] || 0;
-          return (
-            <button
-              key={course.id}
-              type="button"
-              className="exam-row-item"
-              onClick={() => onSelectCourseToStudy(course.id)}
-            >
-              <div className="exam-row-left">
-                <span className="row-seal" style={{ backgroundColor: course.inkColor }}>
-                  {course.sealChar}
-                </span>
-                <div className="exam-row-meta">
-                  <strong>{course.name}</strong>
-                  <span>
-                    {course.dateLabel} · {course.gapNote}
-                  </span>
-                </div>
-              </div>
-              <div className="exam-row-right">
-                <span className="days-left-num">
-                  {cd.daysLeft > 0 ? `余 ${cd.daysLeft} 日` : cd.daysLeft === 0 ? '今日开考' : '已毕'}
-                </span>
-                <span className="studied-label">{formatStudyTime(sec)}</span>
-              </div>
+        {courses.length === 0 ? (
+          <div className="empty-courses-card">
+            <p>还没有添加考试科目哦，添上你的考试科目与日期，日历和倒计时就会自动亮起。</p>
+            <button type="button" className="btn-ink-primary" onClick={onOpenCourseManager}>
+              <Settings2 size={15} />
+              立即添加考试科目
             </button>
-          );
-        })}
+          </div>
+        ) : (
+          courses.map((course) => {
+            const cd = getCourseCountdown(course, now);
+            const sec = courseSeconds[course.id] || 0;
+            return (
+              <button
+                key={course.id}
+                type="button"
+                className="exam-row-item"
+                onClick={() => onSelectCourseToStudy(course.id)}
+              >
+                <div className="exam-row-left">
+                  <span className="row-seal" style={{ backgroundColor: course.inkColor }}>
+                    {course.sealChar}
+                  </span>
+                  <div className="exam-row-meta">
+                    <strong>{course.name}</strong>
+                    <span>
+                      {course.dateLabel} · {course.gapNote}
+                    </span>
+                  </div>
+                </div>
+                <div className="exam-row-right">
+                  <span className="days-left-num">
+                    {cd.daysLeft > 0 ? `余 ${cd.daysLeft} 日` : cd.daysLeft === 0 ? '今日开考' : '已毕'}
+                  </span>
+                  <span className="studied-label">{formatStudyTime(sec)}</span>
+                </div>
+              </button>
+            );
+          })
+        )}
       </div>
     </div>
   );

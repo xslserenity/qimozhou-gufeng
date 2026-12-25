@@ -3080,3 +3080,175 @@ button {
     padding: 4px;
   }
 }
+
+
+/* ===========================
+   AUTH GATE, EMPTY STATES & AI PAPER CONFIG
+   =========================== */
+.auth-gate-page {
+  min-height: 100dvh;
+  background: radial-gradient(circle at top, #f7faf8 0%, #ffffff 68%);
+  display: grid;
+  place-items: center;
+  padding: 22px 16px;
+}
+
+.auth-gate-card {
+  width: 100%;
+  max-width: 440px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 28px 24px 24px;
+  box-shadow: 0 22px 60px rgba(34, 44, 42, 0.09);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.auth-gate-hero {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.auth-seal-lg {
+  width: 38px;
+  height: 38px;
+  font-size: 22px;
+  border-radius: 9px;
+}
+
+.auth-gate-hero h1 {
+  margin: 0;
+  font-family: var(--font-brush);
+  font-size: 27px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+}
+
+.auth-gate-hero p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink-mid);
+  line-height: 1.6;
+}
+
+.auth-import-area {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-family: monospace;
+  font-size: 12px;
+  resize: none;
+}
+
+.auth-empty-tip {
+  margin: 6px 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ink-light);
+}
+
+.auth-privacy-note {
+  margin: 2px 0 0;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--ink-light);
+}
+
+.empty-courses-card {
+  padding: 24px 18px;
+  border-radius: 16px;
+  border: 1px dashed #d7d2c6;
+  background: #fcfbf8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.empty-courses-card p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink-mid);
+  line-height: 1.6;
+}
+
+.manager-count-tip {
+  font-size: 12.5px;
+  color: var(--ink-light);
+}
+
+.paper-ai-badge {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--celadon-wash);
+  color: var(--celadon-dark);
+  font-size: 11px;
+}
+
+.paper-ai-config {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(140, 126, 102, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.paper-ai-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--ink-light);
+  padding: 3px 6px;
+}
+
+.paper-ai-toggle-btn:hover {
+  color: var(--celadon-dark);
+}
+
+.paper-ai-form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.guanpu-streak-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--vermilion);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.is-spinning {
+  animation: inkSpin 0.9s linear infinite;
+}
+
+@keyframes inkSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

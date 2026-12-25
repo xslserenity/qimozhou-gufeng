@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { X, Plus, Trash2, RotateCcw, Check } from 'lucide-react';
+import { X, Plus, Trash2, Check } from 'lucide-react';
 import {
-  DEFAULT_EXAM_COURSES,
   ExamCourse,
   INK_PALETTE,
   formatInputDate,
@@ -25,13 +24,13 @@ export const CourseManagerModal: React.FC<CourseManagerModalProps> = ({
   const [draft, setDraft] = useState<ExamCourse[]>(() => courses.map((c) => ({ ...c })));
   const [newName, setNewName] = useState('');
   const [newDate, setNewDate] = useState(() => {
-    const future = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14);
+    const future = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 10);
     return `${future.getFullYear()}-${String(future.getMonth() + 1).padStart(2, '0')}-${String(
       future.getDate()
     ).padStart(2, '0')}`;
   });
   const [newSeal, setNewSeal] = useState('');
-  const [newColor, setNewColor] = useState(INK_PALETTE[2].color);
+  const [newColor, setNewColor] = useState(INK_PALETTE[0].color);
 
   const parseDateStr = (str: string) => {
     const parts = str.split('-').map(Number);
@@ -82,14 +81,8 @@ export const CourseManagerModal: React.FC<CourseManagerModalProps> = ({
   };
 
   const handleDelete = (id: string) => {
-    if (draft.length <= 1) return;
     soundEngine.playBambooClack();
     setDraft((prev) => prev.filter((c) => c.id !== id));
-  };
-
-  const handleResetDefaults = () => {
-    soundEngine.playBambooClack();
-    setDraft(DEFAULT_EXAM_COURSES.map((c) => ({ ...c })));
   };
 
   const handleConfirm = () => {
@@ -108,77 +101,19 @@ export const CourseManagerModal: React.FC<CourseManagerModalProps> = ({
         <div className="start-sheet-head">
           <span className="start-head-seal">科</span>
           <div>
-            <h3>自定考期与科目</h3>
-            <p>增删或修改你的考试科目与日期，岁时日历、倒计时与求签将同步更新。</p>
+            <h3>设置你的考试 ddl</h3>
+            <p>添加你的考试科目与日期，日历、倒计时与抽签会立刻生效。</p>
           </div>
         </div>
 
-        {/* Existing courses editable list */}
-        <div className="manager-course-list">
-          {draft.map((c) => (
-            <div key={c.id} className="manager-course-row">
-              <div className="manager-row-top">
-                <input
-                  type="text"
-                  maxLength={1}
-                  className="manager-seal-input"
-                  style={{ backgroundColor: c.inkColor }}
-                  value={c.sealChar}
-                  onChange={(e) => handleUpdateCourse(c.id, { sealChar: e.target.value })}
-                  title="印章单字"
-                />
-                <input
-                  type="text"
-                  className="manager-name-input"
-                  value={c.name}
-                  placeholder="科目名称"
-                  onChange={(e) =>
-                    handleUpdateCourse(c.id, {
-                      name: e.target.value,
-                      shortName: e.target.value.trim().slice(0, 4),
-                    })
-                  }
-                />
-                <input
-                  type="date"
-                  className="manager-date-input"
-                  value={formatInputDate(c, now)}
-                  onChange={(e) => handleDateChange(c.id, e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="manager-del-btn"
-                  disabled={draft.length <= 1}
-                  onClick={() => handleDelete(c.id)}
-                  title={draft.length <= 1 ? '至少保留一门科目' : '删除此科'}
-                >
-                  <Trash2 size={15} />
-                </button>
-              </div>
-              <div className="manager-color-row">
-                {INK_PALETTE.map((swatch) => (
-                  <button
-                    key={swatch.color}
-                    type="button"
-                    className={`color-swatch-dot ${c.inkColor === swatch.color ? 'is-active' : ''}`}
-                    style={{ backgroundColor: swatch.color }}
-                    onClick={() => handleUpdateCourse(c.id, { inkColor: swatch.color })}
-                    title={swatch.name}
-                  />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Add new course form */}
+        {/* Add new course form FIRST when user has no courses yet! */}
         <form className="manager-add-box" onSubmit={handleAdd}>
-          <div className="manager-add-title">新增考试科目</div>
+          <div className="manager-add-title">添加新考试科目</div>
           <div className="manager-add-fields">
             <input
               type="text"
               className="manager-name-input"
-              placeholder="如：高等数学 / 英语六级"
+              placeholder="输入科目名，如：高等数学 / 英语"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
             />
@@ -216,12 +151,71 @@ export const CourseManagerModal: React.FC<CourseManagerModalProps> = ({
           </div>
         </form>
 
-        {/* Footer actions */}
+        {/* Existing courses editable list */}
+        <div className="manager-course-list">
+          {draft.length === 0 ? (
+            <p className="auth-empty-tip">目前还没有添加任何科目，先在上方添加你的考试吧。</p>
+          ) : (
+            draft.map((c) => (
+              <div key={c.id} className="manager-course-row">
+                <div className="manager-row-top">
+                  <input
+                    type="text"
+                    maxLength={1}
+                    className="manager-seal-input"
+                    style={{ backgroundColor: c.inkColor }}
+                    value={c.sealChar}
+                    onChange={(e) => handleUpdateCourse(c.id, { sealChar: e.target.value })}
+                    title="印章单字"
+                  />
+                  <input
+                    type="text"
+                    className="manager-name-input"
+                    value={c.name}
+                    placeholder="科目名称"
+                    onChange={(e) =>
+                      handleUpdateCourse(c.id, {
+                        name: e.target.value,
+                        shortName: e.target.value.trim().slice(0, 4),
+                      })
+                    }
+                  />
+                  <input
+                    type="date"
+                    className="manager-date-input"
+                    value={formatInputDate(c, now)}
+                    onChange={(e) => handleDateChange(c.id, e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="manager-del-btn"
+                    onClick={() => handleDelete(c.id)}
+                    title="删除此科"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+                <div className="manager-color-row">
+                  {INK_PALETTE.map((swatch) => (
+                    <button
+                      key={swatch.color}
+                      type="button"
+                      className={`color-swatch-dot ${
+                        c.inkColor === swatch.color ? 'is-active' : ''
+                      }`}
+                      style={{ backgroundColor: swatch.color }}
+                      onClick={() => handleUpdateCourse(c.id, { inkColor: swatch.color })}
+                      title={swatch.name}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
         <div className="manager-footer">
-          <button type="button" className="ink-chip-btn" onClick={handleResetDefaults}>
-            <RotateCcw size={14} />
-            恢复默认四科
-          </button>
+          <span className="manager-count-tip">共 {draft.length} 门考试</span>
           <button type="button" className="btn-ink-primary" onClick={handleConfirm}>
             <Check size={15} />
             保存考期

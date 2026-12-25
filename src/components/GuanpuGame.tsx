@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Coins, Sparkles } from 'lucide-react';
+import { Coins, Hand, Flame } from 'lucide-react';
 import { soundEngine } from '../utils/audio';
 import { getUserGameKey } from '../utils/userStore';
 
-type BetKind = 'split' | 'moreFront' | 'moreBack' | 'fiveSame' | 'pure';
+type BetKind = 'moreFront' | 'moreBack' | 'split' | 'fiveSame' | 'pure';
 
 interface BetOption {
   id: BetKind;
@@ -39,11 +39,11 @@ const CURIOS: CurioItem[] = [
 interface CoinBody {
   x: number;
   y: number;
-  z: number; // height above porcelain bowl floor
+  z: number;
   vx: number;
   vy: number;
   vz: number;
-  flip: number; // rotation phase
+  flip: number;
   vflip: number;
   isFront: boolean;
   settled: boolean;
@@ -74,21 +74,33 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
   const [save, setSave] = useState<GuanpuSave>(() => loadSave(storageKey));
   const [betKind, setBetKind] = useState<BetKind>('moreFront');
   const [wager, setWager] = useState<number>(10);
-  const [tossing, setTossing] = useState(false);
-  const [resultBanner, setResultBanner] = useState<string>('择一彩头，轻抛六枚开元通宝入瓷盆');
+  const [phase, setPhase] = useState<'idle' | 'charging' | 'tossing' | 'nudge'>('idle');
+  const [chargePct, setChargePct] = useState(0);
+  const [streak, setStreak] = useState(0);
+  const [resultBanner, setResultBanner] = useState<string>(
+    '在青瓷盆上【按住蓄力】或【向上一甩】抛出六枚铜钱！'
+  );
 
   const simRef = useRef({
     W: 420,
-    H: 270,
-    tossing: false,
-    resolved: true,
+    H: 290,
+    phase: 'idle' as 'idle' | 'charging' | 'tossing' | 'nudge',
+    charge: 0,
+    chargeDir: 1,
+    nudgeTimer: 0,
+    nudgeUsed: false,
+    streak: 0,
     betKind: 'moreFront' as BetKind,
     wager: 10,
+    shakeTime: 0,
+    downX: 0,
+    downY: 0,
+    downTs: 0,
     coins: Array.from({ length: 6 }, (_, i) => {
       const a = (i / 6) * Math.PI * 2;
       return {
-        x: 210 + Math.cos(a) * 44,
-        y: 138 + Math.sin(a) * 28,
+        x: 210 + Math.cos(a) * 48,
+        y: 148 + Math.sin(a) * 30,
         z: 0,
         vx: 0,
         vy: 0,
@@ -110,6 +122,54 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
     }
   }, [save, storageKey]);
 
+  const checkWin = (coins: CoinBody[], kind: BetKind) => {
+    const fronts = coins.filter((c) => c.isFront).length;
+    const backs = 6 - fronts;
+    if (kind === 'moreFront') return { won: fronts >= 4, fronts, backs };
+    if (kind === 'moreBack') return { won: backs >= 4, fronts, backs };
+    if (kind === 'split') return { won: fronts === 3, fronts, backs };
+    if (kind === 'fiveSame') return { won: fronts >= 5 || backs >= 5, fronts, backs };
+    return { won: fronts === 6 || backs === 6, fronts, backs };
+  };
+
+  const finalizeRound = () => {
+    const s = simRef.current;
+    const opt = BET_OPTIONS.find((o) => o.id === s.betKind) || BET_OPTIONS[0];
+    const { won, fronts, backs } = checkWin(s.coins, s.betKind);
+
+    s.phase = 'idle';
+    setPhase('idle');
+
+    if (won) {
+      s.streak += 1;
+      setStreak(s.streak);
+      const streakBonus = s.streak >= 2 ? 1 + (s.streak - 1) * 0.25 : 1;
+      const prize = Math.round(s.wager * opt.mult * streakBonus);
+      setSave((prev) => ({ ...prev, coins: prev.coins + prize }));
+      setResultBanner(
+        s.streak >= 2
+          ? `${fronts}字${backs}背 · ${s.streak}连胜暴击！赢 ${prize} 文，掌柜直拍大腿！`
+          : `${fronts}字${backs}背 · 押中「${opt.name}」赢 ${prize} 文！`
+      );
+      soundEngine.playGuqinChime();
+      if (navigator.vibrate) navigator.vibrate([22, 30, 28]);
+      for (let k = 0; k < 18; k++) {
+        const a = (k / 18) * Math.PI * 2;
+        s.sparks.push({
+          x: 210,
+          y: 148,
+          vx: Math.cos(a) * (75 + Math.random() * 85),
+          vy: Math.sin(a) * (55 + Math.random() * 70),
+          alpha: 1,
+        });
+      }
+    } else {
+      s.streak = 0;
+      setStreak(0);
+      setResultBanner(`${fronts}字${backs}背 · 掌柜笑眯眯收走 ${s.wager} 文，再来甩一把！`);
+    }
+  };
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -118,7 +178,7 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const W = 420;
-    const H = 270;
+    const H = 290;
     canvas.width = W * dpr;
     canvas.height = H * dpr;
     canvas.style.width = '100%';
@@ -127,56 +187,20 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const cx = W * 0.5;
-    const cy = H * 0.53;
-    const bowlRx = 148;
-    const bowlRy = 96;
+    const cy = H * 0.52;
+    const bowlRx = 152;
+    const bowlRy = 102;
 
     let rafId = 0;
     let lastTs = performance.now();
 
-    const evaluateRound = () => {
-      const s = simRef.current;
-      const fronts = s.coins.filter((c) => c.isFront).length;
-      const backs = 6 - fronts;
-      const opt = BET_OPTIONS.find((o) => o.id === s.betKind) || BET_OPTIONS[0];
-
-      let won = false;
-      if (s.betKind === 'moreFront') won = fronts >= 4;
-      else if (s.betKind === 'moreBack') won = backs >= 4;
-      else if (s.betKind === 'split') won = fronts === 3;
-      else if (s.betKind === 'fiveSame') won = fronts >= 5 || backs >= 5;
-      else if (s.betKind === 'pure') won = fronts === 6 || backs === 6;
-
-      if (won) {
-        const prize = s.wager * opt.mult;
-        setSave((prev) => ({ ...prev, coins: prev.coins + prize }));
-        setResultBanner(`${fronts} 字 ${backs} 背 · 押中「${opt.name}」赢 ${prize} 文！`);
-        soundEngine.playGuqinChime();
-        if (navigator.vibrate) navigator.vibrate([22, 30, 28]);
-        for (let k = 0; k < 16; k++) {
-          const a = (k / 16) * Math.PI * 2;
-          s.sparks.push({
-            x: cx,
-            y: cy,
-            vx: Math.cos(a) * (70 + Math.random() * 80),
-            vy: Math.sin(a) * (50 + Math.random() * 65),
-            alpha: 1,
-          });
-        }
-      } else {
-        setResultBanner(`${fronts} 字 ${backs} 背 · 差一点就中「${opt.name}」，再来一把！`);
-      }
-      setTossing(false);
-    };
-
-    const drawCoin = (c: CoinBody) => {
+    const drawCoin = (c: CoinBody, highlightNudge: boolean) => {
       const cosF = Math.cos(c.flip);
       const showFront = c.settled ? c.isFront : cosF >= 0;
-      const squashY = c.settled ? 0.78 : Math.max(0.16, Math.abs(cosF) * 0.85);
+      const squashY = c.settled ? 0.8 : Math.max(0.16, Math.abs(cosF) * 0.85);
       const drawY = c.y - c.z;
-      const r = 17.5;
+      const r = 19;
 
-      // Ground shadow inside bowl
       ctx.fillStyle = `rgba(38, 54, 48, ${Math.max(0.08, 0.28 - c.z * 0.002)})`;
       ctx.beginPath();
       ctx.ellipse(c.x + 2, c.y + 4, r * 0.95, r * 0.62, 0, 0, Math.PI * 2);
@@ -184,14 +208,20 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
 
       ctx.save();
       ctx.translate(c.x, drawY);
+      if (highlightNudge && c.settled) {
+        ctx.strokeStyle = 'rgba(192, 72, 81, 0.65)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r + 4, (r + 4) * 0.8, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.scale(1, squashY);
 
-      // Antique bronze Kaiyuan Tongbao coin body
       const cg = ctx.createRadialGradient(-5, -5, 2, 0, 0, r);
       if (showFront) {
-        cg.addColorStop(0, '#F5DC9B');
-        cg.addColorStop(0.55, '#CFA353');
-        cg.addColorStop(1, '#8F6828');
+        cg.addColorStop(0, '#F8E3A6');
+        cg.addColorStop(0.55, '#D4A856');
+        cg.addColorStop(1, '#926A27');
       } else {
         cg.addColorStop(0, '#DFC484');
         cg.addColorStop(0.6, '#A88443');
@@ -205,35 +235,26 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      // Inner coin rim
-      ctx.strokeStyle = 'rgba(255, 244, 210, 0.45)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(0, 0, r - 3.2, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Square hole in center (方孔铜钱)
       ctx.fillStyle = '#D9E5DF';
-      ctx.fillRect(-3.6, -3.6, 7.2, 7.2);
+      ctx.fillRect(-3.8, -3.8, 7.6, 7.6);
       ctx.strokeStyle = '#6C4B1B';
       ctx.lineWidth = 1.1;
-      ctx.strokeRect(-3.6, -3.6, 7.2, 7.2);
+      ctx.strokeRect(-3.8, -3.8, 7.6, 7.6);
 
-      // Front calligraphy ('开 元 通 宝') vs Back crescent mark ('月纹')
       if (showFront) {
         ctx.fillStyle = '#5B3D12';
-        ctx.font = '700 6.5px "Noto Serif SC", serif';
+        ctx.font = '700 7px "Noto Serif SC", serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('开', 0, -9.2);
-        ctx.fillText('元', 0, 9.6);
-        ctx.fillText('通', 9.2, 0.4);
-        ctx.fillText('宝', -9.2, 0.4);
+        ctx.fillText('开', 0, -10);
+        ctx.fillText('元', 0, 10.4);
+        ctx.fillText('通', 10, 0.4);
+        ctx.fillText('宝', -10, 0.4);
       } else {
         ctx.strokeStyle = '#5B3D12';
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.arc(0, -8.5, 3.8, 0.2, Math.PI - 0.2);
+        ctx.arc(0, -9, 4.2, 0.2, Math.PI - 0.2);
         ctx.stroke();
       }
       ctx.restore();
@@ -244,21 +265,43 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
       lastTs = ts;
       const s = simRef.current;
 
-      // Coin physics inside porcelain bowl
-      if (s.tossing) {
+      if (s.shakeTime > 0) s.shakeTime = Math.max(0, s.shakeTime - dt);
+
+      // Oscillating wrist-power bar while charging!
+      if (s.phase === 'charging') {
+        s.charge += s.chargeDir * dt * 1.45;
+        if (s.charge >= 1) {
+          s.charge = 1;
+          s.chargeDir = -1;
+        } else if (s.charge <= 0.12) {
+          s.charge = 0.12;
+          s.chargeDir = 1;
+        }
+        setChargePct(Math.round(s.charge * 100));
+      }
+
+      // Nudge window countdown (3.2s to click a coin & slam the table!)
+      if (s.phase === 'nudge') {
+        s.nudgeTimer -= dt;
+        if (s.nudgeTimer <= 0) {
+          finalizeRound();
+        }
+      }
+
+      // Coin physics inside bowl
+      if (s.phase === 'tossing') {
         let allSettled = true;
         for (let i = 0; i < s.coins.length; i++) {
           const c = s.coins[i];
           if (c.settled) continue;
           allSettled = false;
 
-          c.vz -= 780 * dt;
+          c.vz -= 820 * dt;
           c.x += c.vx * dt;
           c.y += c.vy * dt;
           c.z += c.vz * dt;
           c.flip += c.vflip * dt;
 
-          // Floor bounce inside celadon bowl
           if (c.z <= 0) {
             c.z = 0;
             if (Math.abs(c.vz) > 48) {
@@ -281,19 +324,18 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
             }
           }
 
-          // Elliptical porcelain bowl rim collision
-          const nx = (c.x - cx) / (bowlRx - 24);
-          const ny = (c.y - cy) / (bowlRy - 20);
+          const nx = (c.x - cx) / (bowlRx - 25);
+          const ny = (c.y - cy) / (bowlRy - 21);
           const dNorm = Math.hypot(nx, ny);
           if (dNorm > 1) {
-            c.x = cx + (nx / dNorm) * (bowlRx - 24);
-            c.y = cy + (ny / dNorm) * (bowlRy - 20);
+            c.x = cx + (nx / dNorm) * (bowlRx - 25);
+            c.y = cy + (ny / dNorm) * (bowlRy - 21);
             c.vx *= -0.58;
             c.vy *= -0.58;
           }
         }
 
-        // Gentle coin-to-coin separation so settled coins stay readable!
+        // Separate overlapping coins cleanly
         for (let i = 0; i < s.coins.length; i++) {
           for (let j = i + 1; j < s.coins.length; j++) {
             const a = s.coins[i];
@@ -302,7 +344,7 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
             const dx = b.x - a.x;
             const dy = b.y - a.y;
             const d = Math.hypot(dx, dy);
-            const minD = 36;
+            const minD = 39;
             if (d < minD && d > 0.1) {
               const push = (minD - d) * 0.45;
               const ux = dx / d;
@@ -315,37 +357,43 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
           }
         }
 
-        if (allSettled && !s.resolved) {
-          s.tossing = false;
-          s.resolved = true;
-          evaluateRound();
+        if (allSettled) {
+          const { won, fronts, backs } = checkWin(s.coins, s.betKind);
+          if (!won && !s.nudgeUsed) {
+            // Give player a thrilling 3.5-second "Slam Table to Flip 1 Coin!" interactive rescue!
+            s.phase = 'nudge';
+            s.nudgeTimer = 3.5;
+            setPhase('nudge');
+            setResultBanner(
+              `${fronts}字${backs}背，差一点！快点盆里任意一枚铜钱【拍案震翻】改命！`
+            );
+          } else {
+            finalizeRound();
+          }
         }
       }
 
       // =====================================================
-      // DRAW SONG-DYNASTY MARKET STALL & CELADON BOWL (青瓷关扑盆)
+      // DRAW SONG CELADON PORCELAIN BOWL
       // =====================================================
-      ctx.clearRect(0, 0, W, H);
+      ctx.save();
+      if (s.shakeTime > 0) {
+        const mag = (s.shakeTime / 0.25) * 7;
+        ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+      }
 
-      // Warm Song market cloth table
+      ctx.clearRect(-10, -10, W + 20, H + 20);
       const matG = ctx.createLinearGradient(0, 0, 0, H);
       matG.addColorStop(0, '#F7F3E8');
       matG.addColorStop(1, '#EBE4D3');
       ctx.fillStyle = matG;
       ctx.fillRect(0, 0, W, H);
 
-      // Subtle woven bamboo stall border lines
-      ctx.strokeStyle = 'rgba(155, 134, 102, 0.25)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(10, 10, W - 20, H - 20);
-
-      // Porcelain bowl cast shadow
       ctx.fillStyle = 'rgba(46, 40, 32, 0.15)';
       ctx.beginPath();
       ctx.ellipse(cx + 4, cy + 12, bowlRx + 14, bowlRy + 10, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Celadon Porcelain Outer Rim (龙泉青瓷厚胎碗沿)
       const rimG = ctx.createLinearGradient(cx - bowlRx, cy - bowlRy, cx + bowlRx, cy + bowlRy);
       rimG.addColorStop(0, '#F5FBF8');
       rimG.addColorStop(0.5, '#C4DBD3');
@@ -358,7 +406,6 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
       ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      // Inner glazed celadon basin
       const innerG = ctx.createRadialGradient(cx - 28, cy - 22, 10, cx, cy, bowlRx);
       innerG.addColorStop(0, '#F4FAF7');
       innerG.addColorStop(0.65, '#D7E8E1');
@@ -368,23 +415,49 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
       ctx.ellipse(cx, cy, bowlRx, bowlRy, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Delicate blue-and-white inner lotus ring motif (青花内纹)
       ctx.strokeStyle = 'rgba(72, 114, 102, 0.26)';
       ctx.lineWidth = 1.3;
       ctx.beginPath();
       ctx.ellipse(cx, cy, bowlRx - 14, bowlRy - 11, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = 'rgba(72, 114, 102, 0.16)';
-      ctx.font = '24px "Ma Shan Zheng", serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('吉', cx, cy + 2);
 
-      // Draw 6 coins sorted by height (low -> high)
       const sorted = [...s.coins].sort((a, b) => a.z - b.z);
-      sorted.forEach(drawCoin);
+      sorted.forEach((c) => drawCoin(c, s.phase === 'nudge'));
 
-      // Win sparks
+      // Live charge gauge inside top of canvas while holding!
+      if (s.phase === 'charging') {
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.beginPath();
+        ctx.roundRect(W / 2 - 90, 12, 180, 24, 12);
+        ctx.fill();
+        ctx.fillStyle = '#E8E3D8';
+        ctx.beginPath();
+        ctx.roundRect(W / 2 - 78, 20, 156, 8, 4);
+        ctx.fill();
+        ctx.fillStyle = s.charge > 0.72 ? '#C04851' : '#3F6F62';
+        ctx.beginPath();
+        ctx.roundRect(W / 2 - 78, 20, 156 * s.charge, 8, 4);
+        ctx.fill();
+      }
+
+      // Nudge rescue countdown bar!
+      if (s.phase === 'nudge') {
+        const frac = Math.max(0, s.nudgeTimer / 3.5);
+        ctx.fillStyle = 'rgba(255,255,255,0.95)';
+        ctx.beginPath();
+        ctx.roundRect(W / 2 - 110, 10, 220, 28, 14);
+        ctx.fill();
+        ctx.strokeStyle = '#C04851';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.fillStyle = '#C04851';
+        ctx.font = '600 12px "Noto Serif SC", serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(`拍案改命倒计时 ${s.nudgeTimer.toFixed(1)}s · 点任一铜钱翻面！`, W / 2, 28);
+        ctx.fillStyle = 'rgba(192, 72, 81, 0.25)';
+        ctx.fillRect(W / 2 - 102, 34, 204 * frac, 3);
+      }
+
       for (let i = s.sparks.length - 1; i >= 0; i--) {
         const sp = s.sparks[i];
         sp.x += sp.vx * dt;
@@ -400,6 +473,7 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
         ctx.fill();
       }
 
+      ctx.restore();
       rafId = window.requestAnimationFrame(render);
     };
 
@@ -407,36 +481,117 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
     return () => window.cancelAnimationFrame(rafId);
   }, []);
 
-  const handleToss = () => {
+  const launchCoins = (power: number, biasVx = 0, biasVy = 0) => {
     const s = simRef.current;
-    if (s.tossing) return;
     if (save.coins < wager) {
-      setResultBanner('铜钱不足啦，点右上角免费领一袋盘缠吧！');
+      s.phase = 'idle';
+      setPhase('idle');
+      setResultBanner('铜钱不足啦，点右上角免费领 50 文盘缠！');
       return;
     }
 
     setSave((prev) => ({ ...prev, coins: prev.coins - wager }));
     s.betKind = betKind;
     s.wager = wager;
-    s.tossing = true;
-    s.resolved = false;
-    setTossing(true);
-    setResultBanner('六枚开元通宝入瓷盆，叮当作响……');
+    s.nudgeUsed = false;
+    s.phase = 'tossing';
+    setPhase('tossing');
+    const styleLabel = power > 0.72 ? '旋腕飞抛' : power > 0.4 ? '沉腕劲抛' : '轻巧一掷';
+    setResultBanner(`${styleLabel}！六枚开元通宝入盆叮当作响……`);
     soundEngine.playToss();
+    if (navigator.vibrate) navigator.vibrate(18);
 
+    const speedMul = 0.7 + power * 0.9;
     s.coins.forEach((c, i) => {
       const a = (i / 6) * Math.PI * 2 + Math.random() * 0.7;
-      c.x = 210 + Math.cos(a) * (18 + Math.random() * 35);
-      c.y = 142 + Math.sin(a) * (12 + Math.random() * 22);
-      c.z = 55 + Math.random() * 55;
-      c.vx = (Math.random() - 0.5) * 230;
-      c.vy = (Math.random() - 0.5) * 165;
-      c.vz = 140 + Math.random() * 140;
+      c.x = 210 + Math.cos(a) * (18 + Math.random() * 34);
+      c.y = 148 + Math.sin(a) * (12 + Math.random() * 22);
+      c.z = 50 + power * 70 + Math.random() * 35;
+      c.vx = (Math.random() - 0.5) * 240 * speedMul + biasVx;
+      c.vy = (Math.random() - 0.5) * 170 * speedMul + biasVy;
+      c.vz = (130 + power * 140) + Math.random() * 90;
       c.flip = Math.random() * Math.PI * 2;
-      c.vflip = 16 + Math.random() * 14;
+      c.vflip = 14 + power * 18 + Math.random() * 10;
       c.isFront = Math.random() < 0.5;
       c.settled = false;
     });
+  };
+
+  const triggerTableSlam = (targetCoinIdx?: number) => {
+    const s = simRef.current;
+    if (s.phase !== 'nudge' || s.nudgeUsed) return;
+    s.nudgeUsed = true;
+    s.phase = 'tossing';
+    s.shakeTime = 0.25;
+    setPhase('tossing');
+    soundEngine.playRulerTap();
+    if (navigator.vibrate) navigator.vibrate([35, 30, 35]);
+
+    const idx =
+      typeof targetCoinIdx === 'number' && targetCoinIdx >= 0
+        ? targetCoinIdx
+        : Math.floor(Math.random() * s.coins.length);
+    const target = s.coins[idx];
+    target.settled = false;
+    target.z = 12;
+    target.vz = 230;
+    target.vx = (Math.random() - 0.5) * 90;
+    target.vy = (Math.random() - 0.5) * 70;
+    target.vflip = 24;
+    // 62% chance to flip to the opposite side when slammed!
+    if (Math.random() < 0.62) {
+      target.isFront = !target.isFront;
+    }
+    setResultBanner('啪！一掌拍案震起铜钱，看它翻不翻面！');
+  };
+
+  const toLocal = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * 420,
+      y: ((e.clientY - rect.top) / rect.height) * 290,
+    };
+  };
+
+  const onCanvasDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const s = simRef.current;
+    const p = toLocal(e);
+
+    if (s.phase === 'nudge') {
+      // Find closest coin tapped by the user!
+      let bestIdx = 0;
+      let bestD = Infinity;
+      s.coins.forEach((c, i) => {
+        const d = Math.hypot(p.x - c.x, p.y - c.y);
+        if (d < bestD) {
+          bestD = d;
+          bestIdx = i;
+        }
+      });
+      triggerTableSlam(bestIdx);
+      return;
+    }
+
+    if (s.phase !== 'idle') return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    s.downX = p.x;
+    s.downY = p.y;
+    s.downTs = performance.now();
+    s.charge = 0.25;
+    s.chargeDir = 1;
+    s.phase = 'charging';
+    setPhase('charging');
+  };
+
+  const onCanvasUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const s = simRef.current;
+    if (s.phase !== 'charging') return;
+    const p = toLocal(e);
+    const dx = p.x - s.downX;
+    const dy = p.y - s.downY;
+    const swipeMag = Math.hypot(dx, dy);
+    const finalPower = swipeMag > 28 ? Math.min(1, swipeMag / 140) : s.charge;
+    launchCoins(finalPower, dx * 0.85, dy * 0.85);
   };
 
   const handleBuyCurio = (item: CurioItem) => {
@@ -446,21 +601,21 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
       coins: prev.coins - item.cost,
       owned: [...prev.owned, item.id],
     }));
-    setResultBanner(`购得宋市珍玩「${item.name}」，已摆上书房博古架！`);
+    setResultBanner(`购得宋市珍玩「${item.name}」，已摆上博古架！`);
   };
 
   const handleRefill = () => {
     soundEngine.playBambooClack();
     setSave((prev) => ({ ...prev, coins: prev.coins + 50 }));
-    setResultBanner('掌柜赠了 50 文盘缠，继续畅玩关扑吧！');
+    setResultBanner('掌柜赠了 50 文盘缠，继续畅玩关扑！');
   };
 
   return (
     <div className="mini-game-inner">
       <div className="pp-header-row">
         <div>
-          <h2>宋市关扑 · 瓦舍掷钱</h2>
-          <p>《江南百景图》经典宋市雅戏：掷六枚开元通宝，赢铜钱换珍玩</p>
+          <h2>宋市关扑 · 甩钱拍案</h2>
+          <p>按住蓄力或上滑甩钱入盆；差一点没中时，快点铜钱「拍案震翻」改命！</p>
         </div>
         <button type="button" className="ink-chip-btn" onClick={handleRefill}>
           <Coins size={14} />
@@ -468,11 +623,18 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
         </button>
       </div>
 
-      {/* Coins & Banner Bar */}
       <div className="guanpu-wallet-row">
         <div className="guanpu-coins-pill">
           <Coins size={15} />
-          <span>钱袋：<strong>{save.coins}</strong> 文</span>
+          <span>
+            钱袋：<strong>{save.coins}</strong> 文
+          </span>
+          {streak >= 2 && (
+            <span className="guanpu-streak-badge">
+              <Flame size={12} />
+              {streak}连胜
+            </span>
+          )}
         </div>
         <div className="guanpu-wager-group">
           {[5, 10, 25].map((w) => (
@@ -481,22 +643,69 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
               type="button"
               className={`hole-chip ${wager === w ? 'is-active' : ''}`}
               onClick={() => setWager(w)}
-              disabled={tossing}
+              disabled={phase !== 'idle'}
             >
-              下注 {w} 文
+              押 {w} 文
             </button>
           ))}
         </div>
       </div>
 
-      {/* Porcelain Bowl 60fps Coin Canvas */}
+      {/* Tactile Interactive Porcelain Bowl */}
       <div className="pp-canvas-frame">
-        <canvas ref={canvasRef} className="pp-canvas" onClick={handleToss} />
+        <canvas
+          ref={canvasRef}
+          className="pp-canvas"
+          onPointerDown={onCanvasDown}
+          onPointerUp={onCanvasUp}
+          onPointerCancel={onCanvasUp}
+        />
       </div>
 
       <p className="guanpu-result-line">{resultBanner}</p>
 
-      {/* Authentic Song Bet Options */}
+      {/* Primary Action Button: Hold-to-charge OR Slam Table Rescue! */}
+      {phase === 'nudge' ? (
+        <button
+          type="button"
+          className="btn-vermilion-solid guanpu-toss-btn"
+          onClick={() => triggerTableSlam()}
+        >
+          <Hand size={16} />
+          啪！拍案震翻一枚铜钱改命！
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="btn-ink-primary guanpu-toss-btn"
+          disabled={phase === 'tossing'}
+          onPointerDown={() => {
+            if (simRef.current.phase !== 'idle') return;
+            simRef.current.charge = 0.25;
+            simRef.current.chargeDir = 1;
+            simRef.current.phase = 'charging';
+            setPhase('charging');
+          }}
+          onPointerUp={() => {
+            if (simRef.current.phase === 'charging') {
+              launchCoins(simRef.current.charge);
+            }
+          }}
+          onPointerLeave={() => {
+            if (simRef.current.phase === 'charging') {
+              launchCoins(simRef.current.charge);
+            }
+          }}
+        >
+          <Hand size={15} />
+          {phase === 'charging'
+            ? `蓄力中 ${chargePct}% · 松手甩钱！`
+            : phase === 'tossing'
+            ? '六钱翻飞中……'
+            : `按住蓄力甩钱（押 ${wager} 文）`}
+        </button>
+      )}
+
       <div className="guanpu-bets-grid">
         {BET_OPTIONS.map((opt) => (
           <button
@@ -507,7 +716,7 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
               soundEngine.playBambooClack();
               setBetKind(opt.id);
             }}
-            disabled={tossing}
+            disabled={phase !== 'idle'}
           >
             <div className="bet-top">
               <strong>{opt.name}</strong>
@@ -518,17 +727,6 @@ export const GuanpuGame: React.FC<{ userId: string }> = ({ userId }) => {
         ))}
       </div>
 
-      <button
-        type="button"
-        className="btn-ink-primary guanpu-toss-btn"
-        onClick={handleToss}
-        disabled={tossing}
-      >
-        <Sparkles size={15} />
-        {tossing ? '铜钱翻飞中……' : `抛掷六钱（押 ${wager} 文）`}
-      </button>
-
-      {/* Jiangnan Curio Collectibles Shelf (市集珍玩柜) */}
       <div className="guanpu-curio-box">
         <div className="curio-title">
           市集珍玩柜 · 已藏 {save.owned.length} / {CURIOS.length} 件

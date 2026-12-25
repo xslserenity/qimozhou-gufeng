@@ -305,8 +305,8 @@ export const ChuiwanGame: React.FC<{ userId: string }> = ({ userId }) => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const pad = 22;
-    const ballR = 8.2;
-    const cupR = 14.5;
+    const ballR = 13.5;
+    const cupR = 19.5;
 
     let rafId = 0;
     let lastTs = performance.now();
@@ -999,58 +999,106 @@ export const ChuiwanGame: React.FC<{ userId: string }> = ({ userId }) => {
         ctx.fill();
       }
 
-      // 7. Aiming dotted guide & power gauge ring
+      // 7. Mobile-Friendly High-Visibility Aiming Guide + First Wall Bounce Preview + Power % Badge!
       const aimSpeed = Math.hypot(s.aimVx, s.aimVy);
       const aimAngle = Math.atan2(s.aimVy, s.aimVx);
       const pullRatio = Math.min(1, aimSpeed / 560);
 
-      if (s.isAiming && aimSpeed > 28) {
+      if (s.isAiming && aimSpeed > 32) {
         ctx.save();
-        const ux = s.aimVx / aimSpeed;
-        const uy = s.aimVy / aimSpeed;
-        for (let i = 1; i <= 9; i++) {
-          const d = i * (11 + pullRatio * 9);
-          ctx.fillStyle = pullRatio > 0.72 ? '#C04851' : '#2F574C';
-          ctx.globalAlpha = Math.max(0.14, 0.84 - i * 0.075);
+        let px = s.bx;
+        let py = s.by;
+        let pvx = s.aimVx / aimSpeed;
+        let pvy = s.aimVy / aimSpeed;
+        const stepDist = 14 + pullRatio * 9;
+        for (let i = 1; i <= 11; i++) {
+          px += pvx * stepDist;
+          py += pvy * stepDist;
+          if (px < pad + ballR) {
+            px = pad + ballR + (pad + ballR - px);
+            pvx = Math.abs(pvx);
+          } else if (px > W - pad - ballR) {
+            px = W - pad - ballR - (px - (W - pad - ballR));
+            pvx = -Math.abs(pvx);
+          }
+          if (py < pad + ballR) {
+            py = pad + ballR + (pad + ballR - py);
+            pvy = Math.abs(pvy);
+          } else if (py > H - pad - ballR) {
+            py = H - pad - ballR - (py - (H - pad - ballR));
+            pvy = -Math.abs(pvy);
+          }
+          ctx.fillStyle = pullRatio > 0.75 ? '#C04851' : '#244A40';
+          ctx.globalAlpha = Math.max(0.18, 0.92 - i * 0.065);
           ctx.beginPath();
-          ctx.arc(s.bx + ux * d, s.by + uy * d, 3.1 - i * 0.16, 0, Math.PI * 2);
+          ctx.arc(px, py, 4.2 - i * 0.2, 0, Math.PI * 2);
           ctx.fill();
         }
-        // Subtle power ring around ball
-        ctx.globalAlpha = 0.4;
-        ctx.strokeStyle = pullRatio > 0.72 ? '#C04851' : '#3F6F62';
+
+        // Bold outer power ring around the ball
+        ctx.globalAlpha = 0.82;
+        ctx.strokeStyle = pullRatio > 0.75 ? '#C04851' : '#2F574C';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(s.bx, s.by, ballR + 8 + pullRatio * 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pullRatio);
+        ctx.stroke();
+
+        // Crisp Power Percentage Pill at top center (never hidden by thumb!)
+        ctx.globalAlpha = 0.96;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.roundRect(W / 2 - 58, 28, 116, 26, 13);
+        ctx.fill();
+        ctx.strokeStyle = pullRatio > 0.75 ? '#C04851' : '#3F6F62';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.fillStyle = pullRatio > 0.75 ? '#C04851' : '#244A40';
+        ctx.font = '600 12.5px "Noto Serif SC", serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`挥杆力度 ${Math.round(pullRatio * 100)}%`, W / 2, 41.5);
+        ctx.restore();
+      } else if (!s.sunk && Math.hypot(s.vx, s.vy) < 4) {
+        // Gentle breathing visibility halo around stationary ball so it's impossible to miss on phone!
+        const pulse = 1 + Math.sin(s.time * 4) * 0.14;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(192, 72, 81, 0.45)';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(s.bx, s.by, 15 + pullRatio * 9, 0, Math.PI * 2 * pullRatio);
+        ctx.arc(s.bx, s.by, (ballR + 5.5) * pulse, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
 
-      // 8. Carved Rosewood Chuiwan Ball (花梨木彩丸)
+      // 8. Large High-Contrast Ivory-Cinnabar Chuiwan Ball (清晰大号彩丸)
       const scale = s.sunk ? Math.max(0.2, 1 - s.sunkAnim * 0.75) : 1;
       ctx.save();
       ctx.translate(s.bx, s.by);
       ctx.scale(scale, scale);
-      ctx.fillStyle = 'rgba(30, 46, 38, 0.28)';
+      ctx.fillStyle = 'rgba(26, 42, 34, 0.34)';
       ctx.beginPath();
-      ctx.ellipse(2.5, 3.5, ballR, ballR * 0.85, 0, 0, Math.PI * 2);
+      ctx.ellipse(3, 4.5, ballR, ballR * 0.85, 0, 0, Math.PI * 2);
       ctx.fill();
-      const ballG = ctx.createRadialGradient(-2.5, -2.5, 1, 0, 0, ballR);
-      ballG.addColorStop(0, '#FFFDF7');
-      ballG.addColorStop(0.6, '#F2DFB6');
-      ballG.addColorStop(1, '#B38953');
+      const ballG = ctx.createRadialGradient(-4, -4, 1.5, 0, 0, ballR);
+      ballG.addColorStop(0, '#FFFFFF');
+      ballG.addColorStop(0.58, '#FFF0CF');
+      ballG.addColorStop(1, '#C99754');
       ctx.fillStyle = ballG;
       ctx.beginPath();
       ctx.arc(0, 0, ballR, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#6E4E2D';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = '#5D3C1D';
+      ctx.lineWidth = 2;
       ctx.stroke();
-      // Decorative cinnabar band on wooden ball
-      ctx.strokeStyle = 'rgba(192, 72, 81, 0.6)';
-      ctx.lineWidth = 1;
+      // High-contrast cinnabar center ring so ball pops cleanly on small screens!
+      ctx.fillStyle = '#C04851';
       ctx.beginPath();
-      ctx.arc(0, 0, ballR * 0.55, 0.2, 2.5);
+      ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(192, 72, 81, 0.7)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, ballR * 0.62, 0.25, 2.6);
       ctx.stroke();
       ctx.restore();
 
@@ -1333,7 +1381,7 @@ export const ChuiwanGame: React.FC<{ userId: string }> = ({ userId }) => {
       </div>
 
       <p className="pp-drag-hint">
-        按住画布向反方向后拉蓄力（球旁杓棒随力度后引），松手挥杆击球
+        在画布任意空白处按住后拉即可瞄准（无需戳球、不挡视线），轻放可取消
       </p>
     </div>
   );
