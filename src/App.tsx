@@ -419,7 +419,7 @@ export function App() {
       <header className="ink-header">
         <div className="ink-brand">
           <span className="brand-seal">砚</span>
-          <span className="brand-title">江南书案</span>
+          <span className="brand-title">期末周之古风小女子体验服</span>
         </div>
 
         <nav className="desktop-nav" aria-label="书房导航">

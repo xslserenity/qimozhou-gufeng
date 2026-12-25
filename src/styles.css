@@ -3064,6 +3064,14 @@ button {
 }
 
 @media (max-width: 760px) {
+  .brand-title {
+    font-size: 16px;
+    max-width: 155px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .header-user-name {
     display: none;
   }
