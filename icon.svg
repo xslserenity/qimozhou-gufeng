@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="28" fill="#ffffff"/>
+  <circle cx="64" cy="64" r="50" fill="none" stroke="#dce5e2" stroke-width="2"/>
+  <path d="M36 56 L30 28 L52 44 Z" fill="#d8cec2" stroke="#363432" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M92 56 L98 28 L76 44 Z" fill="#d8cec2" stroke="#363432" stroke-width="3" stroke-linejoin="round"/>
+  <ellipse cx="64" cy="74" rx="34" ry="30" fill="#ece6dd" stroke="#363432" stroke-width="3"/>
+  <path d="M55 46 L58 55 L64 49 L70 55 L73 46" fill="none" stroke="#5b544c" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="51" cy="70" r="4" fill="#2c2b29"/>
+  <circle cx="77" cy="70" r="4" fill="#2c2b29"/>
+  <path d="M58 81 Q64 86 70 81" fill="none" stroke="#363432" stroke-width="2.5" stroke-linecap="round"/>
+  <rect x="86" y="84" width="20" height="20" rx="4" fill="#c04851"/>
+  <text x="96" y="99" text-anchor="middle" fill="#ffffff" font-size="12" font-family="serif">书</text>
+</svg>
